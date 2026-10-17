@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		17C156EF30840915001453CE /* AMarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 17C156EE30840915001453CE /* AMarkdownUI */; };
+		17C1571530840A8D001453CE /* AMarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 17C1571430840A8D001453CE /* AMarkdownUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -56,7 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				17C156EF30840915001453CE /* AMarkdownUI in Frameworks */,
+				17C1571530840A8D001453CE /* AMarkdownUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -128,6 +128,7 @@
 				17DED845304D0EEE00053A8F /* MarkdownUI */,
 				1746091C308329C100417FE9 /* AMarkdownUI */,
 				17C156EE30840915001453CE /* AMarkdownUI */,
+				17C1571430840A8D001453CE /* AMarkdownUI */,
 			);
 			productName = DemoMarkdownUI;
 			productReference = 17DED81A304D0E7B00053A8F /* DemoMarkdownUI.app */;
@@ -212,7 +213,7 @@
 			mainGroup = 17DED811304D0E7B00053A8F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				17C156ED30840915001453CE /* XCLocalSwiftPackageReference "../../swift" */,
+				17C1571330840A8D001453CE /* XCLocalSwiftPackageReference "../../swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 17DED81B304D0E7B00053A8F /* Products */;
@@ -593,7 +594,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		17C156ED30840915001453CE /* XCLocalSwiftPackageReference "../../swift" */ = {
+		17C1571330840A8D001453CE /* XCLocalSwiftPackageReference "../../swift" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../swift;
 		};
@@ -605,6 +606,10 @@
 			productName = AMarkdownUI;
 		};
 		17C156EE30840915001453CE /* AMarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AMarkdownUI;
+		};
+		17C1571430840A8D001453CE /* AMarkdownUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AMarkdownUI;
 		};
