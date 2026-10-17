@@ -1,0 +1,106 @@
+import Testing
+import XCTest
+import SwiftUI
+@testable import AMarkdownUI
+
+@Suite("Table Layout Height Tests")
+@MainActor
+struct TableLayoutHeightTests {
+    @Test func testMarkdownViewTableRendering() {
+        let markdown = """
+        | Feature | Dialect Support | Rendering Engine |
+        | :--- | :---: | :--- |
+        | **Inline Formatting** | CommonMark + GFM | Native AttributedString |
+        | **Grid & Flow** | Custom Extension | Swift 2024 Layout Protocol |
+        | **Forms & Actions** | Custom Extension | Stateful SwiftUI Components |
+        """
+
+        let view = MarkdownView(markdown: markdown)
+            .frame(width: 360)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        host.layout()
+        print("MarkdownView table rendered successfully with size: \(host.fittingSize)")
+        #elseif canImport(UIKit)
+        let host = UIHostingController(rootView: view)
+        host.view.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        host.view.layoutIfNeeded()
+        #endif
+    }
+
+    @Test func testActualTableStylesHeights() {
+        struct RowColHeightKey: PreferenceKey {
+            static let defaultValue: [String: CGFloat] = [:]
+            static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+                value.merge(nextValue(), uniquingKeysWith: { $1 })
+            }
+        }
+
+        var heights: [String: CGFloat] = [:]
+
+        @ViewBuilder
+        func cell(text: String, isHeader: Bool, row: Int, col: Int, align: TextAlignment = .leading) -> some View {
+            Text(text)
+                .markdownTableCell(isHeader: isHeader, row: row, column: col, totalRows: 4, totalColumns: 3, alignment: align)
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: RowColHeightKey.self, value: ["r\(row)c\(col)": geo.size.height])
+                })
+        }
+
+        let table = VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                cell(text: "Feature", isHeader: true, row: 0, col: 0, align: .leading)
+                cell(text: "Dialect Support", isHeader: true, row: 0, col: 1, align: .center)
+                cell(text: "Rendering Engine", isHeader: true, row: 0, col: 2, align: .leading)
+            }
+            .markdownTableRow(isHeader: true, row: 0)
+
+            HStack(alignment: .top, spacing: 0) {
+                cell(text: "Inline Formatting", isHeader: false, row: 1, col: 0, align: .leading)
+                cell(text: "Common-Mark + GFM", isHeader: false, row: 1, col: 1, align: .center)
+                cell(text: "Native Attributed-String", isHeader: false, row: 1, col: 2, align: .leading)
+            }
+            .markdownTableRow(isHeader: false, row: 1)
+
+            HStack(alignment: .top, spacing: 0) {
+                cell(text: "Grid & Flow", isHeader: false, row: 2, col: 0, align: .leading)
+                cell(text: "Custom Extension", isHeader: false, row: 2, col: 1, align: .center)
+                cell(text: "Swift 2024 Layout Protocol", isHeader: false, row: 2, col: 2, align: .leading)
+            }
+            .markdownTableRow(isHeader: false, row: 2)
+
+            HStack(alignment: .top, spacing: 0) {
+                cell(text: "Forms & Actions", isHeader: false, row: 3, col: 0, align: .leading)
+                cell(text: "Custom Extension", isHeader: false, row: 3, col: 1, align: .center)
+                cell(text: "Stateful SwiftUI Components", isHeader: false, row: 3, col: 2, align: .leading)
+            }
+            .markdownTableRow(isHeader: false, row: 3)
+        }
+        .frame(width: 360)
+        .markdownTable()
+        .onPreferenceChange(RowColHeightKey.self) { heights = $0 }
+
+        #if canImport(AppKit)
+        let host = NSHostingView(rootView: table)
+        host.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        host.layout()
+        #elseif canImport(UIKit)
+        let controller = UIHostingController(rootView: table)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+        #endif
+
+        #expect(heights["r0c0"] != nil && heights["r0c0"] == heights["r0c1"])
+        #expect(heights["r0c1"] == heights["r0c2"])
+        #expect(heights["r1c0"] == heights["r1c1"])
+        #expect(heights["r1c1"] == heights["r1c2"])
+        #expect(heights["r2c0"] == heights["r2c1"])
+        #expect(heights["r2c1"] == heights["r2c2"])
+        #expect(heights["r3c0"] == heights["r3c1"])
+        #expect(heights["r3c1"] == heights["r3c2"])
+    }
+}
