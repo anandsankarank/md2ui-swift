@@ -6,10 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		171DEDBF3084503A00CA2E8D /* AMarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 171DEDBE3084503A00CA2E8D /* AMarkdownUI */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
 		17DED828304D0E7C00053A8F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -56,7 +52,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				171DEDBF3084503A00CA2E8D /* AMarkdownUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,7 +209,6 @@
 			mainGroup = 17DED811304D0E7B00053A8F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				171DEDBD3084503A00CA2E8D /* XCLocalSwiftPackageReference "../../swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 17DED81B304D0E7B00053A8F /* Products */;
@@ -593,13 +587,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-		171DEDBD3084503A00CA2E8D /* XCLocalSwiftPackageReference "../../swift" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../swift;
-		};
-/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		171DEDBE3084503A00CA2E8D /* AMarkdownUI */ = {
