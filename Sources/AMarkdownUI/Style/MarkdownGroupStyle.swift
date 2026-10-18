@@ -696,7 +696,9 @@ struct MarkdownGroupContentView<Content: View>: View {
         case .grid:
             // Column count is a host-level style concern (theme.columns), not something
             // authored in markdown — grids auto-compute their column count otherwise.
+            let isCompact = (horizontalSizeClass == .compact)
             let resolvedCols: Int? = theme.columns
+            let resolvedSpacing: CGFloat = isCompact ? min(theme.spacing, 12) : theme.spacing
             let resolvedMinWidth: CGFloat = {
                 if let tm = theme.minCellWidth { return tm }
                 if let sm = group?.attributes["min-cell-width"], let d = Double(sm) { return CGFloat(d) }
@@ -705,7 +707,7 @@ struct MarkdownGroupContentView<Content: View>: View {
             }()
             MarkdownGridLayout(
                 columns: resolvedCols,
-                spacing: theme.spacing,
+                spacing: resolvedSpacing,
                 minCellWidth: resolvedMinWidth,
                 dynamicTypeSize: effectiveTypeSize
             ) {
@@ -794,9 +796,16 @@ struct MarkdownGroupContentView<Content: View>: View {
         let isCompact = (horizontalSizeClass == .compact)
         let cr = (isCompact && theme.bleed) ? 0 : theme.cornerRadius
         let isVertical = (layoutContext == .vertical)
+        let isGrid = (layoutContext == .grid)
         let fillWidth = !layoutContext.isFlow && (fillContainerWidth || theme.full || isVertical)
+        let resolvedPadding: EdgeInsets = {
+            if isCompact && isGrid {
+                return EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
+            }
+            return theme.padding
+        }()
         let padded = view
-            .markdownPadding(theme.padding)
+            .markdownPadding(resolvedPadding)
             .frame(
                 maxWidth: fillWidth ? .infinity : nil,
                 maxHeight: fillContainerHeight ? .infinity : nil,

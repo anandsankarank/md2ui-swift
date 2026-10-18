@@ -119,6 +119,11 @@ struct MarkdownGridLayout: Layout {
         if let explicit = columns, explicit > 0 {
             return explicit
         }
+        // Solution 2: On compact mobile widths (container <= 500pt), collapse to 1 column
+        // at any accessibility Dynamic Type size so enlarged text has room to reflow
+        if containerWidth <= 500 && dynamicTypeSize.isAccessibilitySize {
+            return 1
+        }
         if containerWidth > 0 {
             let available = containerWidth + spacing
             let itemFootprint = (minCellWidth * dynamicTypeSize.markdownLayoutScaleFactor) + spacing
