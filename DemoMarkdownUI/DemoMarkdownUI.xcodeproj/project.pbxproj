@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		171DEE30308453AB00CA2E8D /* AMarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 171DEE2F308453AB00CA2E8D /* AMarkdownUI */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		17DED828304D0E7C00053A8F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,6 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				171DEE30308453AB00CA2E8D /* AMarkdownUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -125,6 +130,7 @@
 				17C156EE30840915001453CE /* AMarkdownUI */,
 				17C1571430840A8D001453CE /* AMarkdownUI */,
 				171DEDBE3084503A00CA2E8D /* AMarkdownUI */,
+				171DEE2F308453AB00CA2E8D /* AMarkdownUI */,
 			);
 			productName = DemoMarkdownUI;
 			productReference = 17DED81A304D0E7B00053A8F /* DemoMarkdownUI.app */;
@@ -209,6 +215,7 @@
 			mainGroup = 17DED811304D0E7B00053A8F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				171DEE2E308453AB00CA2E8D /* XCLocalSwiftPackageReference "../../swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 17DED81B304D0E7B00053A8F /* Products */;
@@ -588,8 +595,19 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		171DEE2E308453AB00CA2E8D /* XCLocalSwiftPackageReference "../../swift" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../swift;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		171DEDBE3084503A00CA2E8D /* AMarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AMarkdownUI;
+		};
+		171DEE2F308453AB00CA2E8D /* AMarkdownUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AMarkdownUI;
 		};
