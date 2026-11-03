@@ -28,8 +28,9 @@
 **{{headphonePrice * headphoneQty | currency}}** · Space Black
 
 ::: row
-Qty: **{{headphoneQty}}**
+
 [−](action:set:headphoneQty=headphoneQty - 1){ghost disabled:"headphoneQty <= 1"}
+Qty: **{{headphoneQty}}**
 [+](action:set:headphoneQty=headphoneQty + 1){ghost}
 [Remove](action:set:headphoneQty=0){ghost}
 :::
@@ -47,8 +48,9 @@ Qty: **{{headphoneQty}}**
 **{{cablePrice * cableQty | currency}}** · Slate Gray
 
 ::: row
-Qty: **{{cableQty}}**
+
 [−](action:set:cableQty=cableQty - 1){ghost disabled:"cableQty <= 1"}
+Qty: **{{cableQty}}**
 [+](action:set:cableQty=cableQty + 1){ghost}
 [Remove](action:set:cableQty=0){ghost}
 :::
@@ -66,8 +68,9 @@ Qty: **{{cableQty}}**
 **{{walletPrice * walletQty | currency}}** · Saddle Brown
 
 ::: row
-Qty: **{{walletQty}}**
+
 [−](action:set:walletQty=walletQty - 1){ghost disabled:"walletQty <= 1"}
+Qty: **{{walletQty}}**
 [+](action:set:walletQty=walletQty + 1){ghost}
 [Remove](action:set:walletQty=0){ghost}
 :::
