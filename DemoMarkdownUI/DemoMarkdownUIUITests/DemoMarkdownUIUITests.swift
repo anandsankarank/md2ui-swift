@@ -27,10 +27,43 @@ final class DemoMarkdownUIUITests: XCTestCase {
         // UI tests must launch the application that they test.
         let app = XCUIApplication()
         app.launch()
+    }
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+    @MainActor
+    func testNightlyVideoEvidenceWalkthrough() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // 1. Showcase Tab (Default) — scroll through the feature tour
+        sleep(2)
+        app.swipeUp()
+        sleep(1)
+        app.swipeUp()
+        sleep(1)
+        app.swipeDown()
+        sleep(1)
+
+        // 2. Guide Tab — switch to Syntax Guide and scroll
+        let guideTab = app.tabBars.buttons["Guide"]
+        if guideTab.waitForExistence(timeout: 3) {
+            guideTab.tap()
+            sleep(2)
+            app.swipeUp()
+            sleep(1)
+            app.swipeDown()
+            sleep(1)
+        }
+
+        // 3. Examples Tab — switch to Examples and inspect case studies
+        let examplesTab = app.tabBars.buttons["Examples"]
+        if examplesTab.waitForExistence(timeout: 3) {
+            examplesTab.tap()
+            sleep(2)
+            app.swipeUp()
+            sleep(1)
+            app.swipeDown()
+            sleep(2)
+        }
     }
 
     @MainActor
