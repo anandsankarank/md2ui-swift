@@ -200,18 +200,21 @@ final class MarkdownHandlerRegistry: @unchecked Sendable {
 
     private func registerDefaults() {
         // Built-in line handlers in exact deterministic priority order
+        // MarkdownPanelHandler is first to capture full sub-document panel bodies.
+        // CodeBlockHandler is next to shield code blocks from directive parsing.
         lineRegistrations = [
-            LineRegistration(handlerType: CommentHandler.self, factory: { CommentHandler(parser: $0) }),
             LineRegistration(handlerType: MarkdownPanelHandler.self, factory: { MarkdownPanelHandler(parser: $0) }),
+            LineRegistration(handlerType: CodeBlockHandler.self, factory: { CodeBlockHandler(parser: $0) }),
+            LineRegistration(handlerType: CommentHandler.self, factory: { CommentHandler(parser: $0) }),
             LineRegistration(handlerType: LoopHandler.self, factory: { LoopHandler(parser: $0) }),
             LineRegistration(handlerType: DataVariableHandler.self, factory: { DataVariableHandler(parser: $0) }),
+            LineRegistration(handlerType: RuleDefinitionHandler.self, factory: { RuleDefinitionHandler(parser: $0) }),
             LineRegistration(handlerType: MediaHandler.self, factory: { MediaHandler(parser: $0) }),
             LineRegistration(handlerType: GroupHandler.self, factory: { GroupHandler(parser: $0) }),
             LineRegistration(handlerType: MarkdownInputHandler.self, factory: { MarkdownInputHandler(parser: $0) }),
             LineRegistration(handlerType: AccordionHandler.self, factory: { AccordionHandler(parser: $0) }),
             LineRegistration(handlerType: ConditionalHandler.self, factory: { ConditionalHandler(parser: $0) }),
             LineRegistration(handlerType: ActionHandler.self, factory: { ActionHandler(parser: $0) }),
-            LineRegistration(handlerType: CodeBlockHandler.self, factory: { CodeBlockHandler(parser: $0) }),
             LineRegistration(handlerType: EmptyLineHandler.self, factory: { EmptyLineHandler(parser: $0) }),
             LineRegistration(handlerType: BlockquoteHandler.self, factory: { BlockquoteHandler(parser: $0) }),
             LineRegistration(handlerType: ListHandler.self, factory: { ListHandler(parser: $0) }),

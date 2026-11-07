@@ -195,16 +195,34 @@ extension MarkdownInterpolation {
         now: Date = Date(),
         referenceDate: Date? = nil
     ) -> String {
-        switch format.lowercased() {
-        case "phone":
-            return applyMask("(###) ###-####", to: value)
-        case "currency":
+        let lower = format.lowercased()
+        if lower.hasPrefix("currency") {
+            let symbol: String? = {
+                if format.contains(":") {
+                    let s = String(format.split(separator: ":", maxSplits: 1).last ?? "").trimmingCharacters(in: .whitespaces)
+                    return s.isEmpty ? nil : s
+                }
+                return nil
+            }()
             let n: Double? = {
                 if let v = variable, case .number(let n) = v { return n }
                 return Double(value)
             }()
-            if let n { return formatAsCurrency(n) }
+            if let n { return formatAsCurrency(n, customSymbol: symbol) }
             return value
+        }
+        if lower.hasPrefix("date:") {
+            let pattern = String(format.split(separator: ":", maxSplits: 1).last ?? "").trimmingCharacters(in: .whitespaces)
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate) {
+                let df = DateFormatter()
+                df.dateFormat = pattern.isEmpty ? "yyyy-MM-dd" : pattern
+                return df.string(from: d)
+            }
+            return value
+        }
+        switch lower {
+        case "phone":
+            return applyMask("(###) ###-####", to: value)
         case "number":
             if let n = Double(value) { return formatAsNumber(n) }
             return value
@@ -396,12 +414,15 @@ extension MarkdownInterpolation {
         return result
     }
 
-    private static func formatAsCurrency(_ n: Double) -> String {
+    private static func formatAsCurrency(_ n: Double, customSymbol: String? = nil) -> String {
         let f = NumberFormatter()
         f.numberStyle = .currency
+        if let customSymbol {
+            f.currencySymbol = customSymbol
+        }
         f.minimumFractionDigits = 2
         f.maximumFractionDigits = 2
-        return f.string(from: NSNumber(value: n)) ?? String(format: "$%.2f", n)
+        return f.string(from: NSNumber(value: n)) ?? String(format: "%@%.2f", customSymbol ?? "$", n)
     }
 
     private static func formatAsNumber(_ n: Double) -> String {

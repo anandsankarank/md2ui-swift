@@ -21,6 +21,8 @@ protocol MarkdownParserContext: AnyObject {
     var parsedRecords: [String: [[String: MarkdownVariable]]] { get set }
     // Scalar variable storage populated by DataVariableHandler and read by LoopHandler.
     var parsedVariables: [String: MarkdownVariable] { get set }
+    // Declarative rules populated by RuleDefinitionHandler.
+    var parsedRules: [String: [MarkdownInputValidationRule]] { get set }
 
     /// Reports an authoring or parsing diagnostic (warning or error) to diagnostic delegates.
     func reportDiagnostic(_ diagnostic: MarkdownParserDiagnostic)
@@ -28,6 +30,10 @@ protocol MarkdownParserContext: AnyObject {
 }
 
 extension MarkdownParserContext {
+    var parsedRules: [String: [MarkdownInputValidationRule]] {
+        get { [:] }
+        set {}
+    }
     func closeImplicitBlocks() { closeImplicitBlocks(excluding: nil) }
     func reportDiagnostic(_ diagnostic: MarkdownParserDiagnostic) {}
     func reportDiagnostic(_ message: String, severity: MarkdownParserDiagnostic.Severity = .warning) {

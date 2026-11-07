@@ -53,7 +53,7 @@ final class CommentHandler: MarkdownLineHandler, MarkdownResettableHandler, Mark
             }
         }
 
-        if trimmed.hasPrefix("//") {
+        if trimmed.hasPrefix("//") && !trimmed.hasPrefix("///") {
             return true
         }
 

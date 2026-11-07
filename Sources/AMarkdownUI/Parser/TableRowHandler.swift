@@ -47,34 +47,87 @@ final class TableRowHandler: MarkdownLineHandler, MarkdownResettableHandler, Mar
         return true
     }
 
-    // Splits a table row on "|" while ignoring "|" inside {{...}} interpolation tokens.
+    // Splits a table row on "|" while ignoring "|" inside {{...}} interpolations,
+    // escaped pipes \|, and backtick code spans `...`.
     private func splitTableCells(_ row: String) -> [String] {
         var cells: [String] = []
         var current = ""
         var insideInterpolation = false
+        var insideCode = false
+        var codeTickCount = 0
+        var escaped = false
+
         var i = row.startIndex
         while i < row.endIndex {
             let c = row[i]
             let next = row.index(after: i)
-            if !insideInterpolation, c == "{", next < row.endIndex, row[next] == "{" {
+
+            if escaped {
+                if c == "|" {
+                    current.append("|")
+                } else {
+                    current.append("\\")
+                    current.append(c)
+                }
+                escaped = false
+                i = next
+                continue
+            }
+
+            if c == "\\" {
+                escaped = true
+                i = next
+                continue
+            }
+
+            // Check for interpolation braces {{ ... }}
+            if !insideCode, !insideInterpolation, c == "{", next < row.endIndex, row[next] == "{" {
                 insideInterpolation = true
                 current.append("{")
                 current.append("{")
                 i = row.index(after: next)
-            } else if insideInterpolation, c == "}", next < row.endIndex, row[next] == "}" {
+                continue
+            } else if !insideCode, insideInterpolation, c == "}", next < row.endIndex, row[next] == "}" {
                 insideInterpolation = false
                 current.append("}")
                 current.append("}")
                 i = row.index(after: next)
-            } else if !insideInterpolation, c == "|" {
+                continue
+            }
+
+            // Check for code span backticks
+            if !insideInterpolation, c == "`" {
+                var count = 1
+                var scan = next
+                while scan < row.endIndex && row[scan] == "`" {
+                    count += 1
+                    scan = row.index(after: scan)
+                }
+                current.append(contentsOf: repeatElement("`", count: count))
+                if !insideCode {
+                    insideCode = true
+                    codeTickCount = count
+                } else if codeTickCount == count {
+                    insideCode = false
+                    codeTickCount = 0
+                }
+                i = scan
+                continue
+            }
+
+            // Unescaped, un-nested pipe separates cells
+            if !insideInterpolation, !insideCode, c == "|" {
                 cells.append(current)
                 current = ""
                 i = next
-            } else {
-                current.append(c)
-                i = next
+                continue
             }
+
+            current.append(c)
+            i = next
         }
+
+        if escaped { current.append("\\") }
         cells.append(current)
         return cells
     }

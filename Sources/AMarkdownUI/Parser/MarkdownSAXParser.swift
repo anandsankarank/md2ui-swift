@@ -26,6 +26,7 @@ final class MarkdownSAXParser: @unchecked Sendable {
     // Shared storage populated by data-block handlers and consumed by LoopHandler.
     var parsedRecords: [String: [[String: MarkdownVariable]]] = [:]
     var parsedVariables: [String: MarkdownVariable] = [:]
+    var parsedRules: [String: [MarkdownInputValidationRule]] = [:]
 
     private var registry: MarkdownHandlerRegistry
     private lazy var inlineHandlers: [any MarkdownInlineHandler] = registry.makeInlineHandlers()

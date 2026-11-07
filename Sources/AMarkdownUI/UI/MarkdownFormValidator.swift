@@ -182,9 +182,11 @@ enum MarkdownFormValidator {
         variables: [String],
         blocks: [ParsedBlockType]? = nil,
         values: [String: MarkdownVariable],
+        documentRules: [String: [MarkdownInputValidationRule]] = [:],
         fallbackMarkdown: String = ""
     ) -> [String: String] {
         let activeBlocks: [ParsedBlockType]
+        var effectiveDocRules = documentRules
         if let blocks {
             activeBlocks = blocks
         } else {
@@ -193,6 +195,9 @@ enum MarkdownFormValidator {
             parser.delegate = accumulator
             parser.parse()
             activeBlocks = accumulator.UIBlocks
+            if effectiveDocRules.isEmpty {
+                effectiveDocRules = parser.parsedRules
+            }
         }
         let allInputs = collectInputs(from: activeBlocks)
         let targetInputs: [MarkdownInput]
@@ -213,7 +218,27 @@ enum MarkdownFormValidator {
                     break
                 }
             }
+            if errors[errKey] == nil, let fieldRules = effectiveDocRules[input.id] ?? effectiveDocRules[input.inputId] {
+                for rule in fieldRules {
+                    if rule.failsIf.evaluate(state: values) {
+                        errors[errKey] = rule.errorMessage
+                        break
+                    }
+                }
+            }
         }
+
+        for (field, rules) in effectiveDocRules {
+            guard errors[field] == nil else { continue }
+            if !variables.isEmpty && !variables.contains(field) { continue }
+            for rule in rules {
+                if rule.failsIf.evaluate(state: values) {
+                    errors[field] = rule.errorMessage
+                    break
+                }
+            }
+        }
+
         return errors
     }
 
