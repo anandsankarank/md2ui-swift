@@ -223,9 +223,13 @@ struct AIChatTab: View {
                     Image(systemName: "key.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    SecureField(provider.keyPlaceholder, text: activeApiKeyBinding)
+                    TextField(provider.keyPlaceholder, text: activeApiKeyBinding)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospaced())
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        #endif
                     Text(activeApiKey.isEmpty ? "Missing Key" : "✓ Saved")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(activeApiKey.isEmpty ? .orange : .green)
@@ -313,8 +317,21 @@ struct AIChatTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.secondary.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Generating interactive .mdui UI from \(provider.rawValue)...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 } else {
                     MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
+                        .id("\(item.id.uuidString)-\(item.content.utf8.count)")
                         .onMarkdownActionEvent { event, _ in
                             await handleActionEvent(event, messageId: item.id)
                             return true
@@ -362,23 +379,74 @@ struct AIChatTab: View {
                 }
 
                 Section("🔑 API Keys (Gemini, Claude & ChatGPT)") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("✨ Google Gemini API Key")
-                            .font(.caption.weight(.semibold))
-                        SecureField("AIzaSy... (from aistudio.google.com)", text: $geminiKey)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("✨ Google Gemini API Key")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Button(provider == .gemini ? "✓ Active" : "Use Gemini") {
+                                provider = .gemini
+                                modelName = LLMProvider.gemini.defaultModel
+                            }
+                            .font(.caption2.weight(.bold))
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                        }
+                        TextField("AIzaSy... (from aistudio.google.com)", text: $geminiKey)
+                            .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .onChange(of: geminiKey) { newVal in
+                                if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
+                                    provider = .gemini
+                                    modelName = LLMProvider.gemini.defaultModel
+                                }
+                            }
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("🎭 Anthropic Claude API Key")
-                            .font(.caption.weight(.semibold))
-                        SecureField("sk-ant-... (from console.anthropic.com)", text: $claudeKey)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("🎭 Anthropic Claude API Key")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Button(provider == .claude ? "✓ Active" : "Use Claude") {
+                                provider = .claude
+                                modelName = LLMProvider.claude.defaultModel
+                            }
+                            .font(.caption2.weight(.bold))
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                        }
+                        TextField("sk-ant-... (from console.anthropic.com)", text: $claudeKey)
+                            .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .onChange(of: claudeKey) { newVal in
+                                if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
+                                    provider = .claude
+                                    modelName = LLMProvider.claude.defaultModel
+                                }
+                            }
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("🧠 ChatGPT (OpenAI) API Key")
-                            .font(.caption.weight(.semibold))
-                        SecureField("sk-proj-... (from platform.openai.com)", text: $openaiKey)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("🧠 ChatGPT (OpenAI) API Key")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Button(provider == .openai ? "✓ Active" : "Use ChatGPT") {
+                                provider = .openai
+                                modelName = LLMProvider.openai.defaultModel
+                            }
+                            .font(.caption2.weight(.bold))
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                        }
+                        TextField("sk-proj-... (from platform.openai.com)", text: $openaiKey)
+                            .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .onChange(of: openaiKey) { newVal in
+                                if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
+                                    provider = .openai
+                                    modelName = LLMProvider.openai.defaultModel
+                                }
+                            }
                     }
                 }
 
@@ -493,8 +561,22 @@ struct AIChatTab: View {
         }
     }
 
+    private static func stripOuterFence(_ text: String) -> String {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("```") {
+            if let firstNewline = trimmed.firstIndex(of: "\n") {
+                trimmed = String(trimmed[trimmed.index(after: firstNewline)...])
+            }
+            if trimmed.hasSuffix("```") {
+                trimmed = String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return trimmed
+    }
+
     private func fetchCloudResponse(prompt: String) async throws -> String {
         let key = activeApiKey
+        let cleanModel = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         if provider.requiresAPIKey && key.isEmpty {
             throw NSError(
                 domain: "AMarkdownUI",
@@ -506,7 +588,9 @@ struct AIChatTab: View {
         case .simulated:
             return Self.simulatedResponse(for: prompt, actionPayload: nil)
         case .gemini:
-            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(modelName):generateContent?key=\(key)"
+            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
+            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent?key=\(encodedKey)"
             guard let url = URL(string: urlStr) else { throw URLError(.badURL) }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
@@ -518,10 +602,21 @@ struct AIChatTab: View {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, _) = try await URLSession.shared.data(for: req)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if let errObj = json?["error"] as? [String: Any],
+               let errMsg = errObj["message"] as? String {
+                throw NSError(domain: "GeminiAPI", code: (errObj["code"] as? Int) ?? 400, userInfo: [NSLocalizedDescriptionKey: errMsg])
+            }
             let candidates = json?["candidates"] as? [[String: Any]]
             let content = candidates?.first?["content"] as? [String: Any]
-            let parts = content?["parts"] as? [[String: Any]]
-            return (parts?.first?["text"] as? String) ?? "::: card\nNo response\n:::"
+            let parts = content?["parts"] as? [[String: Any]] ?? []
+            let nonThoughtTexts = parts
+                .filter { ($0["thought"] as? Bool) != true }
+                .compactMap { $0["text"] as? String }
+            let combined = nonThoughtTexts.isEmpty
+                ? parts.compactMap { $0["text"] as? String }.joined(separator: "\n")
+                : nonThoughtTexts.joined(separator: "\n")
+            let cleaned = Self.stripOuterFence(combined)
+            return cleaned.isEmpty ? "::: card\nNo response from Gemini (\(cleanModel))\n:::" : cleaned
         case .openai, .ollama:
             let endpoint = provider == .ollama
                 ? "http://localhost:11434/v1/chat/completions"
@@ -534,7 +629,7 @@ struct AIChatTab: View {
                 req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             }
             let body: [String: Any] = [
-                "model": modelName,
+                "model": cleanModel,
                 "messages": [
                     ["role": "system", "content": systemPrompt],
                     ["role": "user", "content": prompt]
@@ -543,9 +638,15 @@ struct AIChatTab: View {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, _) = try await URLSession.shared.data(for: req)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if let errObj = json?["error"] as? [String: Any],
+               let errMsg = errObj["message"] as? String {
+                throw NSError(domain: "OpenAIAPI", code: 400, userInfo: [NSLocalizedDescriptionKey: errMsg])
+            }
             let choices = json?["choices"] as? [[String: Any]]
             let message = choices?.first?["message"] as? [String: Any]
-            return (message?["content"] as? String) ?? "::: card\nNo response\n:::"
+            let rawText = (message?["content"] as? String) ?? ""
+            let cleaned = Self.stripOuterFence(rawText)
+            return cleaned.isEmpty ? "::: card\nNo response\n:::" : cleaned
         case .claude:
             guard let url = URL(string: "https://api.anthropic.com/v1/messages") else { throw URLError(.badURL) }
             var req = URLRequest(url: url)
@@ -554,7 +655,7 @@ struct AIChatTab: View {
             req.setValue(key, forHTTPHeaderField: "x-api-key")
             req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             let body: [String: Any] = [
-                "model": modelName,
+                "model": cleanModel,
                 "max_tokens": 2048,
                 "system": [["type": "text", "text": systemPrompt, "cache_control": ["type": "ephemeral"]]],
                 "messages": [["role": "user", "content": prompt]]
@@ -562,8 +663,14 @@ struct AIChatTab: View {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, _) = try await URLSession.shared.data(for: req)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let content = json?["content"] as? [[String: Any]]
-            return (content?.first?["text"] as? String) ?? "::: card\nNo response\n:::"
+            if let errObj = json?["error"] as? [String: Any],
+               let errMsg = errObj["message"] as? String {
+                throw NSError(domain: "ClaudeAPI", code: 400, userInfo: [NSLocalizedDescriptionKey: errMsg])
+            }
+            let content = json?["content"] as? [[String: Any]] ?? []
+            let rawText = content.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            let cleaned = Self.stripOuterFence(rawText)
+            return cleaned.isEmpty ? "::: card\nNo response\n:::" : cleaned
         }
     }
 

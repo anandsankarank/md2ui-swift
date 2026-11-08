@@ -115,13 +115,13 @@ public struct MarkdownView: View {
         blockStyle.render(config, fallback: MarkdownBlockStyleKey.defaultValue)
             .environment(\.markdownIsDarkBackground, colorScheme == .dark)
             .onAppear {
-                parseAndSetup()
+                parseAndSetup(markdownSource: markdown)
             }
-            .onChange(of: markdown) { _ in
-                parseAndSetup()
+            .onChange(of: markdown) { newMarkdown in
+                parseAndSetup(markdownSource: newMarkdown)
             }
             .onChange(of: arrayValuesSignature) { _ in
-                parseAndSetup()
+                parseAndSetup(markdownSource: markdown)
             }
         .environment(\.markdownAction) { trigger in
             await handleActionTrigger(trigger)
@@ -231,8 +231,8 @@ public struct MarkdownView: View {
     }
 
     @discardableResult
-    func parseAndSetup() -> [ParsedBlockType] {
-        let parser = MarkdownSAXParser(markdown: markdown)
+    func parseAndSetup(markdownSource: String? = nil) -> [ParsedBlockType] {
+        let parser = MarkdownSAXParser(markdown: markdownSource ?? markdown)
         for (key, variable) in values {
             parser.parsedVariables[key] = variable
             switch variable {
