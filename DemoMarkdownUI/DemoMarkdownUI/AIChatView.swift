@@ -11,8 +11,8 @@ import AMarkdownUI
 enum LLMProvider: String, CaseIterable, Identifiable {
     case simulated = "⚡ Simulated Agent (No Key)"
     case gemini = "✨ Google Gemini"
-    case openai = "🧠 OpenAI"
     case claude = "🎭 Anthropic Claude"
+    case openai = "🧠 ChatGPT (OpenAI)"
     case ollama = "🦙 Local Ollama"
 
     var id: String { rawValue }
@@ -21,9 +21,18 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         switch self {
         case .simulated: return "amdui-sim-v1"
         case .gemini: return "gemini-2.5-flash"
-        case .openai: return "gpt-4o-mini"
         case .claude: return "claude-sonnet-4-20250514"
+        case .openai: return "gpt-4o-mini"
         case .ollama: return "llama3.2"
+        }
+    }
+
+    var keyPlaceholder: String {
+        switch self {
+        case .gemini: return "Gemini API Key (AIzaSy...)"
+        case .claude: return "Claude API Key (sk-ant-...)"
+        case .openai: return "ChatGPT / OpenAI API Key (sk-...)"
+        case .simulated, .ollama: return "No API Key Required"
         }
     }
 
@@ -54,9 +63,29 @@ struct AIChatTab: View {
 
     @State private var provider: LLMProvider = .simulated
     @State private var modelName: String = LLMProvider.simulated.defaultModel
-    @State private var apiKey: String = ""
+    @AppStorage("amdui_key_gemini") private var geminiKey: String = ""
+    @AppStorage("amdui_key_claude") private var claudeKey: String = ""
+    @AppStorage("amdui_key_openai") private var openaiKey: String = ""
     @State private var systemPrompt: String = Self.compactSystemPrompt
     @State private var showSettingsSheet: Bool = false
+
+    private var activeApiKeyBinding: Binding<String> {
+        switch provider {
+        case .gemini: return $geminiKey
+        case .claude: return $claudeKey
+        case .openai: return $openaiKey
+        case .simulated, .ollama: return .constant("")
+        }
+    }
+
+    private var activeApiKey: String {
+        switch provider {
+        case .gemini: return geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .claude: return claudeKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .openai: return openaiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .simulated, .ollama: return ""
+        }
+    }
 
     static let compactSystemPrompt = """
     You are an AI UI agent that responds exclusively in raw A-MarkdownUI (.mdui) markup (never wrap your entire response in ```mdui code fences).
@@ -97,6 +126,7 @@ struct AIChatTab: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                providerAndKeyBar
                 starterBar
 
                 ScrollViewReader { proxy in
@@ -130,7 +160,7 @@ struct AIChatTab: View {
                     Button {
                         showSettingsSheet = true
                     } label: {
-                        Label(provider.rawValue, systemImage: "slider.horizontal.3")
+                        Label("🔑 API Keys", systemImage: "key.fill")
                     }
                 }
                 ToolbarItem(placement: .automatic) {
@@ -156,6 +186,55 @@ struct AIChatTab: View {
                 }
             }
         }
+    }
+
+    private var providerAndKeyBar: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Picker("LLM", selection: $provider) {
+                    ForEach(LLMProvider.allCases) { p in
+                        Text(p.rawValue).tag(p)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: provider) { newValue in
+                    modelName = newValue.defaultModel
+                }
+
+                TextField("Model", text: $modelName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: 150)
+
+                Spacer()
+
+                Button {
+                    showSettingsSheet = true
+                } label: {
+                    Text("🔑 API Keys")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if provider.requiresAPIKey {
+                HStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    SecureField(provider.keyPlaceholder, text: activeApiKeyBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption.monospaced())
+                    Text(activeApiKey.isEmpty ? "Missing Key" : "✓ Saved")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(activeApiKey.isEmpty ? .orange : .green)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.08))
     }
 
     private var starterBar: some View {
@@ -269,7 +348,7 @@ struct AIChatTab: View {
     private var settingsSheet: some View {
         NavigationStack {
             Form {
-                Section("LLM Provider & Model") {
+                Section("Active LLM Provider & Model") {
                     Picker("Provider", selection: $provider) {
                         ForEach(LLMProvider.allCases) { p in
                             Text(p.rawValue).tag(p)
@@ -280,9 +359,26 @@ struct AIChatTab: View {
                     }
 
                     TextField("Model ID", text: $modelName)
+                }
 
-                    if provider.requiresAPIKey {
-                        SecureField("API Key", text: $apiKey)
+                Section("🔑 API Keys (Gemini, Claude & ChatGPT)") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("✨ Google Gemini API Key")
+                            .font(.caption.weight(.semibold))
+                        SecureField("AIzaSy... (from aistudio.google.com)", text: $geminiKey)
+                            .font(.caption.monospaced())
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("🎭 Anthropic Claude API Key")
+                            .font(.caption.weight(.semibold))
+                        SecureField("sk-ant-... (from console.anthropic.com)", text: $claudeKey)
+                            .font(.caption.monospaced())
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("🧠 ChatGPT (OpenAI) API Key")
+                            .font(.caption.weight(.semibold))
+                        SecureField("sk-proj-... (from platform.openai.com)", text: $openaiKey)
+                            .font(.caption.monospaced())
                     }
                 }
 
@@ -292,7 +388,7 @@ struct AIChatTab: View {
                         .frame(minHeight: 220)
                 }
             }
-            .navigationTitle("Agent Configuration")
+            .navigationTitle("🔑 API Keys & Agent Config")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
@@ -398,11 +494,19 @@ struct AIChatTab: View {
     }
 
     private func fetchCloudResponse(prompt: String) async throws -> String {
+        let key = activeApiKey
+        if provider.requiresAPIKey && key.isEmpty {
+            throw NSError(
+                domain: "AMarkdownUI",
+                code: 401,
+                userInfo: [NSLocalizedDescriptionKey: "Missing API Key for \(provider.rawValue). Tap '🔑 API Keys' at the top to enter your Gemini, Claude, or ChatGPT API key."]
+            )
+        }
         switch provider {
         case .simulated:
             return Self.simulatedResponse(for: prompt, actionPayload: nil)
         case .gemini:
-            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(modelName):generateContent?key=\(apiKey)"
+            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(modelName):generateContent?key=\(key)"
             guard let url = URL(string: urlStr) else { throw URLError(.badURL) }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
@@ -427,7 +531,7 @@ struct AIChatTab: View {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if provider == .openai {
-                req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+                req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             }
             let body: [String: Any] = [
                 "model": modelName,
@@ -447,7 +551,7 @@ struct AIChatTab: View {
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+            req.setValue(key, forHTTPHeaderField: "x-api-key")
             req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             let body: [String: Any] = [
                 "model": modelName,
@@ -646,3 +750,4 @@ struct AIChatTab: View {
         """
     }
 }
+
