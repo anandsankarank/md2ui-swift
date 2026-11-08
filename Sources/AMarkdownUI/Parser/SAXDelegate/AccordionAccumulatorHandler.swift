@@ -3,6 +3,8 @@
 //  MarkdownUI
 //
 
+import Foundation
+
 // Handles ^^^ accordion elements — two content zones:
 //   accordionItemDefault  → always-visible trigger row
 //   accordionItemExpanded → revealed on tap
@@ -54,9 +56,17 @@ final class AccordionAccumulatorHandler: MarkdownAccumulatorHandler {
             }
 
         case .accordionItemExpanded(let id):
-            let expandedBlocks = context.blockStack.count > 1 ? context.blockStack.removeLast() : []
+            var expandedBlocks = context.blockStack.count > 1 ? context.blockStack.removeLast() : []
             guard !pendingItems.isEmpty else { return }
-            let pending = pendingItems.removeLast()
+            var pending = pendingItems.removeLast()
+            if expandedBlocks.isEmpty && !pending.defaultBlocks.isEmpty {
+                expandedBlocks = pending.defaultBlocks
+                let headerText = id.isEmpty ? "Details" : id
+                pending.defaultBlocks = [.paragraph(text: AttributedString(headerText))]
+            } else if pending.defaultBlocks.isEmpty && !expandedBlocks.isEmpty {
+                let headerText = id.isEmpty ? "Details" : id
+                pending.defaultBlocks = [.paragraph(text: AttributedString(headerText))]
+            }
             let item = MarkdownAccordion(
                 id: id,
                 initiallyOpen: pending.initiallyOpen,

@@ -97,7 +97,7 @@ public struct MarkdownMetricStyle<Badge: View>: ViewModifier {
                     content
                         .font(numeralFont)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.6)
 
                     badge
                         .lineLimit(1)

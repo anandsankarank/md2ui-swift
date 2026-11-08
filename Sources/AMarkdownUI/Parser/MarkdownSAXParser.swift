@@ -71,6 +71,7 @@ final class MarkdownSAXParser: @unchecked Sendable {
                 blocks: accumulator.UIBlocks,
                 parsedVariables: parser.parsedVariables,
                 parsedRecords: parser.parsedRecords,
+                parsedRules: parser.parsedRules,
                 panelRegistry: pRegistry,
                 footnoteRegistry: fRegistry
             )

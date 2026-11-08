@@ -697,7 +697,7 @@ struct MarkdownGroupContentView<Content: View>: View {
             // Column count is a host-level style concern (theme.columns), not something
             // authored in markdown — grids auto-compute their column count otherwise.
             let isCompact = (horizontalSizeClass == .compact)
-            let resolvedCols: Int? = theme.columns
+            let resolvedCols: Int? = theme.columns ?? group?.attributes["columns"].flatMap(Int.init)
             let resolvedSpacing: CGFloat = isCompact ? min(theme.spacing, 12) : theme.spacing
             let resolvedMinWidth: CGFloat = {
                 if let tm = theme.minCellWidth { return tm }

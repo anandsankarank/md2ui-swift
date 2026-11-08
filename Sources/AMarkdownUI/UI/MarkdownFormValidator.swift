@@ -189,6 +189,13 @@ enum MarkdownFormValidator {
         var effectiveDocRules = documentRules
         if let blocks {
             activeBlocks = blocks
+            if effectiveDocRules.isEmpty && !fallbackMarkdown.isEmpty {
+                let parser = MarkdownSAXParser(markdown: fallbackMarkdown)
+                let accumulator = MarkdownUIAccumulator()
+                parser.delegate = accumulator
+                parser.parse()
+                effectiveDocRules = parser.parsedRules
+            }
         } else {
             let parser = MarkdownSAXParser(markdown: fallbackMarkdown)
             let accumulator = MarkdownUIAccumulator()
@@ -218,7 +225,14 @@ enum MarkdownFormValidator {
                     break
                 }
             }
-            if errors[errKey] == nil, let fieldRules = effectiveDocRules[input.id] ?? effectiveDocRules[input.inputId] {
+            if errors[errKey] == nil {
+                var fieldRules: [MarkdownInputValidationRule] = []
+                if let r1 = effectiveDocRules[input.id] {
+                    fieldRules.append(contentsOf: r1)
+                }
+                if input.inputId != input.id, let r2 = effectiveDocRules[input.inputId] {
+                    fieldRules.append(contentsOf: r2)
+                }
                 for rule in fieldRules {
                     if rule.failsIf.evaluate(state: values) {
                         errors[errKey] = rule.errorMessage

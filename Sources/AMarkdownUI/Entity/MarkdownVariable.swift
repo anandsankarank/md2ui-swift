@@ -399,16 +399,31 @@ public struct MarkdownDataParser {
     }
 
     public static func parseDate(_ str: String) -> Date? {
-        let isoFull = ISO8601DateFormatter()
-        if let d = isoFull.date(from: str) { return d }
+        let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 8,
+              !trimmed.contains(" - "),
+              !trimmed.contains(" / "),
+              trimmed.prefix(4).allSatisfy(\.isNumber) else {
+            return nil
+        }
 
-        let isoDateOnly = ISO8601DateFormatter()
-        isoDateOnly.formatOptions = [.withFullDate]
-        if let d = isoDateOnly.date(from: str) { return d }
+        let isoFull = ISO8601DateFormatter()
+        if let d = isoFull.date(from: trimmed) { return d }
 
         let isoFractional = ISO8601DateFormatter()
         isoFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return isoFractional.date(from: str)
+        if let d = isoFractional.date(from: trimmed) { return d }
+
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        for fmt in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd", "yyyy/MM/dd"] {
+            df.dateFormat = fmt
+            if let d = df.date(from: trimmed) { return d }
+        }
+
+        let isoDateOnly = ISO8601DateFormatter()
+        isoDateOnly.formatOptions = [.withFullDate]
+        return isoDateOnly.date(from: trimmed)
     }
 
     // Helper for flattening raw dictionary into dot-notation keyed MarkdownVariable entries.

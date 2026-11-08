@@ -20,9 +20,12 @@ struct MarkdownAccordionView: View {
     }
 
     var body: some View {
+        let defaultBlocks: [ParsedBlockType] = item.defaultView.isEmpty
+            ? [.paragraph(text: AttributedString(item.id.isEmpty ? "Details" : item.id))]
+            : item.defaultView
         let config = MarkdownBlockConfiguration(
             content: AnyView(
-                MarkdownBlockView(block: item.defaultView)
+                MarkdownBlockView(block: defaultBlocks)
             ),
             type: .accordion(style: item.style),
             children: AnyView(

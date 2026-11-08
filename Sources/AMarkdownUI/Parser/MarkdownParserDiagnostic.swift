@@ -32,6 +32,7 @@ public struct MarkdownParsedDocument: Sendable {
     let blocks: [ParsedBlockType]
     public let parsedVariables: [String: MarkdownVariable]
     public let parsedRecords: [String: [[String: MarkdownVariable]]]
+    public let parsedRules: [String: [MarkdownInputValidationRule]]
     let panelRegistry: MarkdownRegistry<MarkdownPanelData>
     let footnoteRegistry: MarkdownRegistry<MarkdownFootnoteData>
 
@@ -39,12 +40,14 @@ public struct MarkdownParsedDocument: Sendable {
         blocks: [ParsedBlockType] = [],
         parsedVariables: [String: MarkdownVariable] = [:],
         parsedRecords: [String: [[String: MarkdownVariable]]] = [:],
+        parsedRules: [String: [MarkdownInputValidationRule]] = [:],
         panelRegistry: MarkdownRegistry<MarkdownPanelData> = MarkdownRegistry(),
         footnoteRegistry: MarkdownRegistry<MarkdownFootnoteData> = MarkdownRegistry()
     ) {
         self.blocks = blocks
         self.parsedVariables = parsedVariables
         self.parsedRecords = parsedRecords
+        self.parsedRules = parsedRules
         self.panelRegistry = panelRegistry
         self.footnoteRegistry = footnoteRegistry
     }

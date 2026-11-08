@@ -110,7 +110,7 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
         if !current.isEmpty { tokens.append(current) }
 
         // If it's a single token without key-value delimiters or quotes, it's a standard multi-line opener (e.g. `??? username`)
-        if tokens.count == 1 && !tokens[0].contains(":") && !tokens[0].contains("\"") {
+        if tokens.count == 1 && !tokens[0].contains(":") && !tokens[0].contains("=") && !tokens[0].contains("\"") {
             return nil
         }
 
@@ -125,6 +125,9 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
         var minRaw = ""
         var maxRaw = ""
         var step: Double? = nil
+        var labelsRaw: String? = nil
+        var dateStyle = ""
+        var formatRaw: String? = nil
         var options: [String] = []
         var optionsKey = ""
         var defaultValue: String? = nil
@@ -155,24 +158,37 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
 
             var key: String? = nil
             var val: String? = nil
-            if let col = token.firstIndex(of: ":") {
-                let prefix = String(token[token.startIndex..<col])
-                let suffix = String(token[token.index(after: col)...])
-                if suffix.isEmpty {
-                    if id.isEmpty {
-                        id = prefix
+            if !token.hasPrefix("\"") && !token.hasPrefix("'") {
+                let colonIdx = token.firstIndex(of: ":")
+                let eqIdx = token.firstIndex(of: "=")
+                let delimIdx: String.Index? = {
+                    switch (colonIdx, eqIdx) {
+                    case (let c?, let e?): return min(c, e)
+                    case (let c?, nil): return c
+                    case (nil, let e?): return e
+                    case (nil, nil): return nil
                     }
-                    tokenIndex += 1
-                    continue
-                } else {
-                    key = prefix.lowercased()
-                    val = suffix
+                }()
+                if let col = delimIdx {
+                    let prefix = String(token[token.startIndex..<col])
+                    let suffix = String(token[token.index(after: col)...])
+                    if suffix.isEmpty && token[col] == ":" {
+                        if id.isEmpty {
+                            id = prefix
+                        }
+                        tokenIndex += 1
+                        continue
+                    } else if !prefix.isEmpty && !suffix.isEmpty {
+                        key = prefix.lowercased()
+                        val = suffix
+                    }
                 }
             }
 
             if let k = key, let v = val {
                 var cleanVal = v
-                if (cleanVal.hasPrefix("\"") && cleanVal.hasSuffix("\"")) && cleanVal.count >= 2 {
+                if ((cleanVal.hasPrefix("\"") && cleanVal.hasSuffix("\"")) ||
+                    (cleanVal.hasPrefix("'") && cleanVal.hasSuffix("'"))) && cleanVal.count >= 2 {
                     cleanVal = String(cleanVal.dropFirst().dropLast())
                 }
                 switch k {
@@ -202,9 +218,24 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
                     pendingRuleStrings.append(cleanVal)
                 case "full": break // Ignored: layout governed by container/modifiers
                 case "lines": break // Ignored: textarea height is a style/palette concern, not authored in markdown
-                case "min": minRaw = cleanVal
-                case "max": maxRaw = cleanVal
-                case "step": step = Double(cleanVal)
+                case "min":
+                    minRaw = cleanVal
+                    attributes["min"] = cleanVal
+                case "max":
+                    maxRaw = cleanVal
+                    attributes["max"] = cleanVal
+                case "step":
+                    step = Double(cleanVal)
+                    attributes["step"] = cleanVal
+                case "labels":
+                    labelsRaw = cleanVal
+                    attributes["labels"] = cleanVal
+                case "datestyle":
+                    dateStyle = cleanVal.lowercased()
+                    attributes["datestyle"] = cleanVal.lowercased()
+                case "format":
+                    formatRaw = cleanVal.isEmpty ? nil : cleanVal
+                    attributes["format"] = cleanVal
                 case "options":
                     options = parseOptions(cleanVal)
                     optionsKey = cleanVal
@@ -295,6 +326,9 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
             minRaw: minRaw,
             maxRaw: maxRaw,
             step: step,
+            labelsRaw: labelsRaw,
+            dateStyle: dateStyle,
+            formatRaw: formatRaw,
             options: options,
             optionsKey: optionsKey,
             defaultValue: defaultValue,

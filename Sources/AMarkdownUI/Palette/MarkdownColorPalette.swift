@@ -92,7 +92,11 @@ public struct MarkdownColorPalette: Sendable {
                 #endif
             case .codeText:
                 return .primary
-            case .custom:             return .primary
+            case .custom(let token):
+                if token.hasPrefix("#"), let hexColor = Color(hex: token) {
+                    return hexColor
+                }
+                return .primary
             }
         }
 
@@ -183,15 +187,58 @@ public struct MarkdownColorPalette: Sendable {
 
     public static let `default` = MarkdownColorPalette()
 
-    func color(for markdownColor: MarkdownColor) -> Color {
+    public func color(for markdownColor: MarkdownColor) -> Color {
         if let color = colors[markdownColor.name] {
             return color
         } 
         return markdownColor.color
     }
+
+    public func color(for name: String) -> Color {
+        if let color = colors[name] {
+            return color
+        }
+        return MarkdownColor.color(for: name).color
+    }
 }
 
 extension Color {
+    public init?(hex: String) {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard !cleaned.isEmpty, cleaned.allSatisfy(\.isHexDigit) else { return nil }
+        var int: UInt64 = 0
+        guard Scanner(string: cleaned).scanHexInt64(&int) else { return nil }
+        let r, g, b, a: Double
+        switch cleaned.count {
+        case 3: // RGB (12-bit)
+            r = Double((int >> 8) & 0xF) / 15.0
+            g = Double((int >> 4) & 0xF) / 15.0
+            b = Double(int & 0xF) / 15.0
+            a = 1.0
+        case 4: // RGBA (16-bit)
+            r = Double((int >> 12) & 0xF) / 15.0
+            g = Double((int >> 8) & 0xF) / 15.0
+            b = Double((int >> 4) & 0xF) / 15.0
+            a = Double(int & 0xF) / 15.0
+        case 6: // RRGGBB (24-bit)
+            r = Double((int >> 16) & 0xFF) / 255.0
+            g = Double((int >> 8) & 0xFF) / 255.0
+            b = Double(int & 0xFF) / 255.0
+            a = 1.0
+        case 8: // RRGGBBAA (32-bit)
+            r = Double((int >> 24) & 0xFF) / 255.0
+            g = Double((int >> 16) & 0xFF) / 255.0
+            b = Double((int >> 8) & 0xFF) / 255.0
+            a = Double(int & 0xFF) / 255.0
+        default:
+            return nil
+        }
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: a)
+    }
+
     static var markdownTertiaryLabel: Color {
         #if os(macOS)
         return Color(NSColor.tertiaryLabelColor)

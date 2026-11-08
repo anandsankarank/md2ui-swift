@@ -48,6 +48,7 @@ public struct MarkdownView: View {
     @State private var inputErrors: [String: String] = [:]
     @State private var lastInputInGroup: [String: String] = [:]
     @State private var textInputTypes: [String: TextConfig.ValueType] = [:]
+    @State private var parsedRules: [String: [MarkdownValidationRule]] = [:]
     // Internal-only hook: notified whenever any trigger fires from within this instance,
     // regardless of trigger type. Used by `RichAlertOverlay` to detect "a button was tapped
     // inside this dialog" so it can dismiss itself — the nested MarkdownView it hosts is
@@ -74,6 +75,7 @@ public struct MarkdownView: View {
         self._panelRegistry = State(initialValue: document.panelRegistry)
         self._footnoteRegistry = State(initialValue: document.footnoteRegistry)
         self._internalValues = State(initialValue: document.parsedVariables)
+        self._parsedRules = State(initialValue: document.parsedRules)
     }
 
     init(
@@ -258,6 +260,7 @@ public struct MarkdownView: View {
         parser.delegate = accumulator
         parser.parse()
         self.blocks = accumulator.UIBlocks
+        self.parsedRules = parser.parsedRules
         var pRegistry = MarkdownRegistry<MarkdownPanelData>()
         var fRegistry = MarkdownRegistry<MarkdownFootnoteData>()
         for block in accumulator.UIBlocks {
@@ -568,12 +571,14 @@ public struct MarkdownView: View {
     func validate(
         variables: [String],
         blocks: [ParsedBlockType]? = nil,
-        values: [String: MarkdownVariable]
+        values: [String: MarkdownVariable],
+        documentRules: [String: [MarkdownValidationRule]]? = nil
     ) -> [String: String] {
         MarkdownFormValidator.validate(
             variables: variables,
             blocks: blocks ?? (self.blocks.isEmpty ? nil : self.blocks),
             values: values,
+            documentRules: documentRules ?? parsedRules,
             fallbackMarkdown: markdown
         )
     }

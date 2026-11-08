@@ -283,14 +283,34 @@ public enum MarkdownArrayActionEngine: Sendable {
         return true
     }
 
-    /// Resolves a path expression like `tasks[task1].isCompleted` or `tasks[0].title` from state.
+    /// Resolves a path expression like `tasks[task1].isCompleted`, `tasks[0].title`, or `user.profile.name` from state.
+    public static func resolvePath(key: String, in state: [String: MarkdownVariable]) -> MarkdownVariable? {
+        resolvePath(key: key, state: state)
+    }
+
+    /// Resolves a path expression like `tasks[task1].isCompleted`, `tasks[0].title`, or `user.profile.name` from state.
     public static func resolvePath(key: String, state: [String: MarkdownVariable]) -> MarkdownVariable? {
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard let bracketOpen = trimmedKey.firstIndex(of: "["),
               let bracketClose = trimmedKey.firstIndex(of: "]"),
               bracketClose > bracketOpen else {
-            return nil
+            // Support dotted object paths without brackets (e.g. `user.profile.name`)
+            guard trimmedKey.contains(".") else { return nil }
+            let parts = trimmedKey.split(separator: ".").map(String.init)
+            guard let first = parts.first,
+                  var current = state[first] ?? state.first(where: { $0.key.caseInsensitiveCompare(first) == .orderedSame })?.value else {
+                return nil
+            }
+            for segment in parts.dropFirst() {
+                if case .object(let dict) = current,
+                   let next = dict[segment] ?? dict.first(where: { $0.key.caseInsensitiveCompare(segment) == .orderedSame })?.value {
+                    current = next
+                } else {
+                    return nil
+                }
+            }
+            return current
         }
 
         let arrayKey = String(trimmedKey[..<bracketOpen]).trimmingCharacters(in: .whitespaces)
@@ -300,7 +320,7 @@ public enum MarkdownArrayActionEngine: Sendable {
             ? String(trimmedKey[afterBracket...]).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
             : ""
 
-        guard !arrayKey.isEmpty, case .array(let arr) = state[arrayKey] else {
+        guard !arrayKey.isEmpty, case .array(let arr) = state[arrayKey] ?? state.first(where: { $0.key.caseInsensitiveCompare(arrayKey) == .orderedSame })?.value else {
             return nil
         }
 
@@ -323,17 +343,22 @@ public enum MarkdownArrayActionEngine: Sendable {
             })
         }
 
-        guard let target = targetItem else { return nil }
+        guard var current = targetItem else { return nil }
 
         if rawSubpath.isEmpty {
-            return target
+            return current
         }
 
-        if case .object(let dict) = target {
-            return dict[rawSubpath] ?? dict.first(where: { $0.key.caseInsensitiveCompare(rawSubpath) == .orderedSame })?.value
+        let segments = rawSubpath.split(separator: ".").map(String.init)
+        for segment in segments {
+            if case .object(let dict) = current,
+               let next = dict[segment] ?? dict.first(where: { $0.key.caseInsensitiveCompare(segment) == .orderedSame })?.value {
+                current = next
+            } else {
+                return nil
+            }
         }
-
-        return nil
+        return current
     }
 
     // MARK: - Parsing Helpers

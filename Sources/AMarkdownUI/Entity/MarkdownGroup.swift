@@ -163,6 +163,7 @@ public struct MarkdownGroup: Equatable, Hashable, Sendable {
                  (.auto, .auto), (.liveContent, .liveContent), (.skeleton, .skeleton),
                  (.plain, .plain), (.spacer, .spacer),
                  (.tableview, .tableview), (.chart, .chart), (.barChart, .barChart),
+                 (.chart, .barChart), (.barChart, .chart),
                  (.horizontalBarChart, .horizontalBarChart), (.lineChart, .lineChart),
                  (.areaChart, .areaChart), (.pointChart, .pointChart), (.pieChart, .pieChart),
                  (.progressChart, .progressChart):
@@ -180,6 +181,8 @@ public struct MarkdownGroup: Equatable, Hashable, Sendable {
             case .custom(let name, let attrs):
                 hasher.combine(name.lowercased())
                 hasher.combine(attrs)
+            case .chart, .barChart:
+                hasher.combine("barChart")
             default:
                 hasher.combine(rawValue)
             }

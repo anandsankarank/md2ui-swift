@@ -50,11 +50,14 @@ final class AccordionHandler: MarkdownLineHandler, MarkdownFinalizableHandler, M
 
     func handle(line: String, trimmed: String) -> Bool {
         if trimmed == "^^^" {
-            guard let item = currentItem else { return false }
-            let accordionId = item.id
-            closeCurrentItem()
-            parser.emitEnd(.accordion(id: accordionId))
-            return true
+            if let item = currentItem {
+                let accordionId = item.id
+                closeCurrentItem()
+                parser.emitEnd(.accordion(id: accordionId))
+                return true
+            } else {
+                return handleOpen(label: "Details")
+            }
         }
 
         if trimmed.hasPrefix("^^^"), trimmed.count > 3 {
@@ -166,10 +169,19 @@ final class AccordionHandler: MarkdownLineHandler, MarkdownFinalizableHandler, M
 
     // Strips trailing " open" (case-insensitive) to set initiallyOpen = true.
     private func parseItemLabel(_ label: String) -> (id: String, initiallyOpen: Bool) {
-        if label.lowercased().hasSuffix(" open"), label.count > 5 {
-            let id = String(label.dropLast(5)).trimmingCharacters(in: .whitespaces)
-            if !id.isEmpty { return (id, true) }
+        var cleaned = label.trimmingCharacters(in: .whitespaces)
+        var isOpen = false
+        if cleaned.lowercased().hasSuffix(" open"), cleaned.count > 5 {
+            let candidate = String(cleaned.dropLast(5)).trimmingCharacters(in: .whitespaces)
+            if !candidate.isEmpty {
+                cleaned = candidate
+                isOpen = true
+            }
         }
-        return (label, false)
+        if ((cleaned.hasPrefix("\"") && cleaned.hasSuffix("\"")) ||
+            (cleaned.hasPrefix("'") && cleaned.hasSuffix("'"))) && cleaned.count >= 2 {
+            cleaned = String(cleaned.dropFirst().dropLast())
+        }
+        return (cleaned, isOpen)
     }
 }

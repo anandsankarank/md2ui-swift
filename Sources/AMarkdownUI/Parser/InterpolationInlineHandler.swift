@@ -118,6 +118,11 @@ struct InterpolationInlineHandler: MarkdownInlineHandler {
         for part in style.components(separatedBy: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if part.hasPrefix(".") {
                 font = MarkdownFontPalette.MarkdownFont.font(for: String(part.dropFirst()))
+            } else if part.lowercased().hasPrefix("color:") {
+                let cVal = String(part.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+                if !cVal.isEmpty {
+                    color = MarkdownColorPalette.MarkdownColor.color(for: cVal)
+                }
             } else if !part.isEmpty {
                 color = MarkdownColorPalette.MarkdownColor.color(for: part)
             }

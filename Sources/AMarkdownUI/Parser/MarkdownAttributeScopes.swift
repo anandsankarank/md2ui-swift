@@ -142,13 +142,19 @@ extension AttributedString {
                 result.append(self[run.range])
                 continue
             }
-            var variable = state[interp.key]
+            var variable = MarkdownInterpolation.resolveVariable(for: interp.key, in: state)
             var rawValue = variable.map(\.displayValue).flatMap { $0.isEmpty ? nil : $0 }
+            let isDateRaw: Bool = {
+                if case .date = variable { return true }
+                if let raw = rawValue, MarkdownVariable.parseDate(raw) != nil { return true }
+                return false
+            }()
             let exprToEval: String? = {
-                if let raw = rawValue, MarkdownArithmeticEvaluator.hasArithmeticOperators(raw) {
+                if !isDateRaw, let raw = rawValue, MarkdownArithmeticEvaluator.hasArithmeticOperators(raw) {
                     return raw
                 }
-                if MarkdownArithmeticEvaluator.hasArithmeticOperators(interp.key) {
+                if MarkdownArithmeticEvaluator.hasArithmeticOperators(interp.key),
+                   MarkdownVariable.parseDate(interp.key) == nil {
                     return interp.key
                 }
                 return nil
@@ -188,6 +194,59 @@ extension AttributedString {
 // MARK: - Format Application
 
 extension MarkdownInterpolation {
+    static func resolveVariable(for key: String, in state: [String: MarkdownVariable]) -> MarkdownVariable? {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let direct = state[trimmed] {
+            return direct
+        }
+        let lower = trimmed.lowercased()
+        if lower.hasSuffix(".count") || lower.hasSuffix(".length") {
+            let suffixLen = lower.hasSuffix(".count") ? 6 : 7
+            let arrKey = String(trimmed.dropLast(suffixLen))
+            if let v = state[arrKey] ?? MarkdownArrayActionEngine.resolvePath(key: arrKey, in: state) {
+                switch v {
+                case .array(let a): return .number(Double(a.count))
+                case .string(let s): return .number(Double(s.count))
+                case .object(let o): return .number(Double(o.count))
+                default: return .number(0)
+                }
+            }
+        } else if lower.hasSuffix(".completedcount") {
+            let arrKey = String(trimmed.dropLast(15))
+            if let v = state[arrKey] ?? MarkdownArrayActionEngine.resolvePath(key: arrKey, in: state),
+               case .array(let items) = v {
+                let count = items.filter { item in
+                    if case .object(let dict) = item,
+                       let flag = dict["isCompleted"] ?? dict["completed"] ?? dict["done"] ?? dict["isDone"] {
+                        return flag.boolValue == true
+                    }
+                    return false
+                }.count
+                return .number(Double(count))
+            }
+        } else if lower.hasSuffix(".pendingcount") {
+            let arrKey = String(trimmed.dropLast(13))
+            if let v = state[arrKey] ?? MarkdownArrayActionEngine.resolvePath(key: arrKey, in: state),
+               case .array(let items) = v {
+                let count = items.filter { item in
+                    if case .object(let dict) = item {
+                        if let flag = dict["isCompleted"] ?? dict["completed"] ?? dict["done"] ?? dict["isDone"] {
+                            return flag.boolValue == false
+                        }
+                        return true
+                    }
+                    return false
+                }.count
+                return .number(Double(count))
+            }
+        }
+        if let pathVal = MarkdownArrayActionEngine.resolvePath(key: trimmed, in: state) {
+            return pathVal
+        }
+        return nil
+    }
+
     static func applyFormat(
         _ format: String,
         to value: String,
@@ -213,8 +272,9 @@ extension MarkdownInterpolation {
         }
         if lower.hasPrefix("date:") {
             let pattern = String(format.split(separator: ":", maxSplits: 1).last ?? "").trimmingCharacters(in: .whitespaces)
-            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate) {
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: false) {
                 let df = DateFormatter()
+                df.locale = Locale(identifier: "en_US_POSIX")
                 df.dateFormat = pattern.isEmpty ? "yyyy-MM-dd" : pattern
                 return df.string(from: d)
             }
@@ -223,8 +283,12 @@ extension MarkdownInterpolation {
         switch lower {
         case "phone":
             return applyMask("(###) ###-####", to: value)
-        case "number":
-            if let n = Double(value) { return formatAsNumber(n) }
+        case "number", "decimal":
+            let n: Double? = {
+                if let v = variable, case .number(let n) = v { return n }
+                return Double(value)
+            }()
+            if let n { return formatAsNumber(n) }
             return value
         case "percent":
             let n: Double? = {
@@ -234,16 +298,24 @@ extension MarkdownInterpolation {
             if let n { return formatAsPercent(n) }
             return value
         case "date":
-            if let v = variable, case .date(let d) = v { return formatDate(d, dateStyle: .medium, timeStyle: .none) }
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: false) {
+                return formatDate(d, dateStyle: .medium, timeStyle: .none)
+            }
             return value
         case "date-short":
-            if let v = variable, case .date(let d) = v { return formatDate(d, dateStyle: .short, timeStyle: .none) }
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: false) {
+                return formatDate(d, dateStyle: .short, timeStyle: .none)
+            }
             return value
         case "date-long":
-            if let v = variable, case .date(let d) = v { return formatDate(d, dateStyle: .long, timeStyle: .none) }
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: false) {
+                return formatDate(d, dateStyle: .long, timeStyle: .none)
+            }
             return value
         case "date-time":
-            if let v = variable, case .date(let d) = v { return formatDate(d, dateStyle: .medium, timeStyle: .short) }
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: false) {
+                return formatDate(d, dateStyle: .medium, timeStyle: .short)
+            }
             return value
         case "uppercase":
             return value.uppercased()
@@ -252,7 +324,7 @@ extension MarkdownInterpolation {
         case "capitalize":
             return value.capitalized
         case "relativetime", "relative":
-            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate) {
+            if let d = resolveDate(from: value, variable: variable, now: now, referenceDate: referenceDate, allowRelativeOffset: true) {
                 return formatRelativeTime(d, now: now)
             }
             return value
@@ -271,7 +343,8 @@ extension MarkdownInterpolation {
         from value: String,
         variable: MarkdownVariable?,
         now: Date,
-        referenceDate: Date?
+        referenceDate: Date?,
+        allowRelativeOffset: Bool = true
     ) -> Date? {
         let baseline = referenceDate ?? now
         if let v = variable {
@@ -281,7 +354,7 @@ extension MarkdownInterpolation {
             case .number(let n):
                 if n > 1_000_000_000_000 {
                     return Date(timeIntervalSince1970: n / 1000.0)
-                } else if n > 1_000_000_000 {
+                } else if n > 1_000_000_000 || !allowRelativeOffset {
                     return Date(timeIntervalSince1970: n)
                 } else {
                     return baseline.addingTimeInterval(n)
@@ -291,7 +364,7 @@ extension MarkdownInterpolation {
                 if let n = Double(s) {
                     if n > 1_000_000_000_000 {
                         return Date(timeIntervalSince1970: n / 1000.0)
-                    } else if n > 1_000_000_000 {
+                    } else if n > 1_000_000_000 || !allowRelativeOffset {
                         return Date(timeIntervalSince1970: n)
                     } else {
                         return baseline.addingTimeInterval(n)
@@ -305,7 +378,7 @@ extension MarkdownInterpolation {
         if let n = Double(value) {
             if n > 1_000_000_000_000 {
                 return Date(timeIntervalSince1970: n / 1000.0)
-            } else if n > 1_000_000_000 {
+            } else if n > 1_000_000_000 || !allowRelativeOffset {
                 return Date(timeIntervalSince1970: n)
             } else {
                 return baseline.addingTimeInterval(n)
@@ -474,13 +547,19 @@ extension String {
                             let allSegs = splitInterpolationPipes(core)
                             let (key, fallback, format) = parseInterpolationSegments(Array(allSegs.prefix(3)))
                             if !key.isEmpty {
-                                var variable = state[key]
+                                var variable = MarkdownInterpolation.resolveVariable(for: key, in: state)
                                 var rawValue = variable.map(\.interpolationValue).flatMap { $0.isEmpty ? nil : $0 }
+                                let isDateRaw: Bool = {
+                                    if case .date = variable { return true }
+                                    if let raw = rawValue, MarkdownVariable.parseDate(raw) != nil { return true }
+                                    return false
+                                }()
                                 let exprToEval: String? = {
-                                    if let raw = rawValue, MarkdownArithmeticEvaluator.hasArithmeticOperators(raw) {
+                                    if !isDateRaw, let raw = rawValue, MarkdownArithmeticEvaluator.hasArithmeticOperators(raw) {
                                         return raw
                                     }
-                                    if MarkdownArithmeticEvaluator.hasArithmeticOperators(key) {
+                                    if MarkdownArithmeticEvaluator.hasArithmeticOperators(key),
+                                       MarkdownVariable.parseDate(key) == nil {
                                         return key
                                     }
                                     return nil
@@ -580,13 +659,14 @@ func extractInterpolationStyleBlock(from content: String) -> (core: String, styl
 func isKnownInterpolationFormat(_ str: String) -> Bool {
     let lower = str.trimmingCharacters(in: .whitespaces).lowercased()
     let known: Set<String> = [
-        "currency", "number", "percent", "phone",
+        "currency", "number", "decimal", "percent", "phone",
         "date", "date-short", "date-long", "date-time",
         "uppercase", "lowercase", "capitalize",
         "list", "display", "text",
         "relativetime", "relative", "countdown"
     ]
     if known.contains(lower) { return true }
+    if lower.hasPrefix("currency:") || lower.hasPrefix("date:") { return true }
     if str.contains("#") { return true }
     return false
 }

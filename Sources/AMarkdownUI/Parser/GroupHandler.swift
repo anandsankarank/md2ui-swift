@@ -163,6 +163,14 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             styleIdentifier = MarkdownStyleIdentifier(inside)
             attributes["style"] = inside
             tokenIdx += 1
+        } else if firstLower.hasPrefix("grid(") && baseFirstToken.hasSuffix(")") {
+            let cols = String(baseFirstToken.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+            rawStyle = "grid"
+            initialStyle = .grid
+            styleIdentifier = MarkdownStyleIdentifier("grid")
+            attributes["style"] = "grid"
+            if !cols.isEmpty { attributes["columns"] = cols }
+            tokenIdx += 1
         } else if knownArchetypes.contains(firstLower) {
             rawStyle = baseFirstToken
             initialStyle = .style(for: baseFirstToken, attributes: [:])
@@ -247,6 +255,16 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 tokenIdx += 1
             } else if lower.hasPrefix("id:") {
                 id = cleanQuotes(String(token.dropFirst(3)))
+                tokenIdx += 1
+            } else if lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
+                let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
+                let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
+                if !after.isEmpty {
+                    attributes["columns"] = cleanQuotes(after)
+                } else if tokenIdx + 1 < tokens.count {
+                    tokenIdx += 1
+                    attributes["columns"] = cleanQuotes(tokens[tokenIdx])
+                }
                 tokenIdx += 1
             } else if lower.hasPrefix("min-cell-width:") || lower.hasPrefix("min-width:") {
                 let colonIdx = token.firstIndex(of: ":")!
@@ -523,7 +541,25 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                         attributes["unless"] = expr
                     }
                     i += 1
-                // 4. Min cell width: min-cell-width: N, min-width: N
+                // 4. Columns / Min cell width: columns: N, grid(N), min-cell-width: N, min-width: N
+                } else if lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
+                    let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
+                    let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
+                    if !after.isEmpty {
+                        attributes["columns"] = cleanQuotes(after)
+                    } else if i + 1 < tokens.count {
+                        i += 1
+                        attributes["columns"] = cleanQuotes(tokens[i])
+                    }
+                    i += 1
+                } else if lower.hasPrefix("grid(") && token.hasSuffix(")") {
+                    let cols = String(token.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+                    rawStyle = "grid"
+                    initialStyle = .grid
+                    styleIdentifier = MarkdownStyleIdentifier("grid")
+                    attributes["style"] = "grid"
+                    if !cols.isEmpty { attributes["columns"] = cols }
+                    i += 1
                 } else if lower.hasPrefix("min-cell-width:") || lower.hasPrefix("min-width:") {
                     let colonIdx = token.firstIndex(of: ":")!
                     let afterColon = String(token[token.index(after: colonIdx)...]).trimmingCharacters(in: .whitespaces)

@@ -29,7 +29,13 @@ struct CustomStyleInlineHandler: MarkdownInlineHandler {
         var style: String? = nil; var color: String? = nil
         for part in content.components(separatedBy: ",") {
             let t = part.trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix(".") { style = String(t.dropFirst()) } else if !t.isEmpty { color = t }
+            if t.hasPrefix(".") {
+                style = String(t.dropFirst())
+            } else if t.lowercased().hasPrefix("color:") {
+                color = String(t.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            } else if !t.isEmpty {
+                color = t
+            }
         }
         return (style, color)
     }
