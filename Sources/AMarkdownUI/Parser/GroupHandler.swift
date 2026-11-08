@@ -45,8 +45,7 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         guard parts.count >= 2 else { return nil }
         let validLayouts: Set<String> = ["row", "column", "grid", "auto", "flow", "carousel", "skeleton"]
         func isLayoutToken(_ s: String) -> Bool {
-            let lower = s.lowercased()
-            return validLayouts.contains(lower) || (lower.hasPrefix("grid(") && lower.hasSuffix(")"))
+            validLayouts.contains(s.lowercased())
         }
         guard let layoutIdx = parts.lastIndex(where: { isLayoutToken($0) }) else { return nil }
         let layoutPart = parts[layoutIdx]
@@ -150,14 +149,7 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             initialStyle = .style(for: compound.style, attributes: [:])
             styleIdentifier = MarkdownStyleIdentifier(compound.style)
             attributes["style"] = compound.style
-            let lowerLayout = compound.layout.lowercased()
-            if lowerLayout.hasPrefix("grid(") && compound.layout.hasSuffix(")") {
-                let cols = String(compound.layout.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
-                attributes["layout"] = "grid"
-                if !cols.isEmpty { attributes["columns"] = cols }
-            } else {
-                attributes["layout"] = compound.layout
-            }
+            attributes["layout"] = compound.layout
         }
 
         // 1. First token: Archetype or {style}
@@ -187,14 +179,6 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             initialStyle = .style(for: inside, attributes: [:])
             styleIdentifier = MarkdownStyleIdentifier(inside)
             attributes["style"] = inside
-            tokenIdx += 1
-        } else if firstLower.hasPrefix("grid(") && baseFirstToken.hasSuffix(")") {
-            let cols = String(baseFirstToken.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
-            rawStyle = "grid"
-            initialStyle = .grid
-            styleIdentifier = MarkdownStyleIdentifier("grid")
-            attributes["style"] = "grid"
-            if !cols.isEmpty { attributes["columns"] = cols }
             tokenIdx += 1
         } else if knownArchetypes.contains(firstLower) {
             rawStyle = baseFirstToken
@@ -342,16 +326,6 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 }
             } else if lower.hasPrefix("id:") {
                 id = cleanQuotes(String(token.dropFirst(3)))
-                tokenIdx += 1
-            } else if lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
-                let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
-                let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
-                if !after.isEmpty {
-                    attributes["columns"] = cleanQuotes(after)
-                } else if tokenIdx + 1 < tokens.count {
-                    tokenIdx += 1
-                    attributes["columns"] = cleanQuotes(tokens[tokenIdx])
-                }
                 tokenIdx += 1
             } else if lower.hasPrefix("min-cell-width:") || lower.hasPrefix("min-width:") {
                 let colonIdx = token.firstIndex(of: ":")!
@@ -585,14 +559,7 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             initialStyle = .style(for: compound.style, attributes: [:])
             styleIdentifier = MarkdownStyleIdentifier(compound.style)
             attributes["style"] = compound.style
-            let lowerLayout = compound.layout.lowercased()
-            if lowerLayout.hasPrefix("grid(") && compound.layout.hasSuffix(")") {
-                let cols = String(compound.layout.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
-                attributes["layout"] = "grid"
-                if !cols.isEmpty { attributes["columns"] = cols }
-            } else {
-                attributes["layout"] = compound.layout
-            }
+            attributes["layout"] = compound.layout
         }
 
         if !remainder.isEmpty {
@@ -711,25 +678,7 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                         conditionalExpr = "!(\(expr))"
                         attributes["unless"] = expr
                     }
-                // 4. Columns / Min cell width: columns: N, grid(N), min-cell-width: N, min-width: N
-                } else if lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
-                    let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
-                    let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
-                    if !after.isEmpty {
-                        attributes["columns"] = cleanQuotes(after)
-                    } else if i + 1 < tokens.count {
-                        i += 1
-                        attributes["columns"] = cleanQuotes(tokens[i])
-                    }
-                    i += 1
-                } else if lower.hasPrefix("grid(") && token.hasSuffix(")") {
-                    let cols = String(token.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
-                    rawStyle = "grid"
-                    initialStyle = .grid
-                    styleIdentifier = MarkdownStyleIdentifier("grid")
-                    attributes["style"] = "grid"
-                    if !cols.isEmpty { attributes["columns"] = cols }
-                    i += 1
+                // 4. Min cell width: min-cell-width: N, min-width: N
                 } else if lower.hasPrefix("min-cell-width:") || lower.hasPrefix("min-width:") {
                     let colonIdx = token.firstIndex(of: ":")!
                     let afterColon = String(token[token.index(after: colonIdx)...]).trimmingCharacters(in: .whitespaces)
@@ -1018,9 +967,9 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         let lower = token.lowercased()
         let attrPrefixes = [
             "if:", "if=", "(if:", "unless:", "unless=", "(unless:",
-            "id:", "id=", "columns:", "columns=", "min-cell-width:", "min-width:",
+            "id:", "id=", "min-cell-width:", "min-width:",
             "selection:", "bind:", "onselect:", "on-select:", "trigger:",
-            "interactive:", "style:", "color:", "palette:", "grid("
+            "interactive:", "style:", "color:", "palette:"
         ]
         if attrPrefixes.contains(where: { lower.hasPrefix($0) }) { return true }
         if lower == "interactive" || lower == "monochrome" || lower == "mono" || lower == "same-color" || lower == "same" || lower == "shades" {
