@@ -181,6 +181,10 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             attributes["style"] = inside
             tokenIdx += 1
         } else if knownArchetypes.contains(firstLower) {
+            let pureLayouts: Set<String> = ["grid", "row", "column", "flow", "carousel", "auto"]
+            if pureLayouts.contains(firstLower) && !trimmed.contains("|") {
+                return nil
+            }
             rawStyle = baseFirstToken
             initialStyle = .style(for: baseFirstToken, attributes: [:])
             styleIdentifier = MarkdownStyleIdentifier(baseFirstToken)
