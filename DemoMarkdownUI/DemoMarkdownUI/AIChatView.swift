@@ -573,16 +573,17 @@ struct AIChatTab: View {
     }
 
     private static func stripOuterFence(_ text: String) -> String {
-        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("```") {
-            if let firstNewline = trimmed.firstIndex(of: "\n") {
-                trimmed = String(trimmed[trimmed.index(after: firstNewline)...])
+        var str = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let fenceStart = str.range(of: "```") {
+            let afterFenceStart = str[fenceStart.upperBound...]
+            if let firstNewline = afterFenceStart.firstIndex(of: "\n") {
+                str = String(afterFenceStart[afterFenceStart.index(after: firstNewline)...])
             }
-            if trimmed.hasSuffix("```") {
-                trimmed = String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let fenceEnd = str.range(of: "```", options: .backwards) {
+                str = String(str[..<fenceEnd.lowerBound])
             }
         }
-        return trimmed
+        return str.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func fetchCloudResponse(

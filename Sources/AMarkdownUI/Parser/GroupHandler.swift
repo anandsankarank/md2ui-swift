@@ -693,6 +693,14 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                         attributes["min-cell-width"] = cleanQuotes(tokens[i])
                     }
                     i += 1
+                // 5. Tolerated layout attributes (cols: N, gap: N, columns: N) — safely ignored without breaking
+                } else if lower.hasPrefix("cols:") || lower.hasPrefix("cols=") || lower.hasPrefix("columns:") || lower.hasPrefix("columns=") || lower.hasPrefix("gap:") || lower.hasPrefix("gap=") {
+                    let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
+                    let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
+                    if after.isEmpty && i + 1 < tokens.count && !Self.isNextAttributeToken(tokens[i + 1]) {
+                        i += 1
+                    }
+                    i += 1
                 // 6. Style modifiers like {plain}, {elevated}, {monochrome}, {same-color}
                 } else if token.hasPrefix("{") && token.hasSuffix("}") && token.count >= 2 {
                     let inside = String(token.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
@@ -972,6 +980,7 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         let attrPrefixes = [
             "if:", "if=", "(if:", "unless:", "unless=", "(unless:",
             "id:", "id=", "min-cell-width:", "min-width:",
+            "cols:", "cols=", "columns:", "columns=", "gap:", "gap=",
             "selection:", "bind:", "onselect:", "on-select:", "trigger:",
             "interactive:", "style:", "color:", "palette:"
         ]
