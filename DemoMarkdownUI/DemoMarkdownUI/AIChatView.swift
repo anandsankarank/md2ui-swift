@@ -667,36 +667,36 @@ struct AIChatTab: View {
         }
     }
 
+    private static let llmSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 180
+        config.timeoutIntervalForResource = 300
+        return URLSession(configuration: config)
+    }()
+
     private func callGeminiAPI(
         model: String,
         key: String,
         prompt: String,
         onPartial: @MainActor (String) -> Void
     ) async throws -> String {
-        let isVertexExpressKey = key.hasPrefix("AQ.")
-        let candidateModels = model == "gemini-2.5-flash" ? [model] : [model, "gemini-2.5-flash", "gemini-2.0-flash"]
+        let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+        let candidateModels = model == "gemini-2.5-flash" ? [model] : [model, "gemini-2.5-flash"]
+
         var lastError: Error?
 
-        for targetModel in candidateModels {
-            let encodedModel = targetModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? targetModel
-            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+        for candidateModel in candidateModels {
+            let encodedModel = candidateModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? candidateModel
+            let endpoints: [String] = [
+                "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent?key=\(encodedKey)",
+                "https://aiplatform.googleapis.com/v1/publishers/google/models/\(encodedModel):generateContent?key=\(encodedKey)"
+            ]
 
-            // Try Vertex AI Express endpoint first if key starts with "AQ.", otherwise Google AI Studio first
-            let endpoints: [String] = isVertexExpressKey
-                ? [
-                    "https://aiplatform.googleapis.com/v1/publishers/google/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)",
-                    "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)"
-                ]
-                : [
-                    "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)",
-                    "https://aiplatform.googleapis.com/v1/publishers/google/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)"
-                ]
-
-            for sseUrlStr in endpoints {
-                guard let sseUrl = URL(string: sseUrlStr) else { continue }
-                var req = URLRequest(url: sseUrl)
+            for urlStr in endpoints {
+                guard let url = URL(string: urlStr) else { continue }
+                var req = URLRequest(url: url)
                 req.httpMethod = "POST"
-                req.timeoutInterval = 90
+                req.timeoutInterval = 180
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 let body: [String: Any] = [
                     "systemInstruction": ["parts": [["text": systemPrompt]]],
@@ -705,54 +705,43 @@ struct AIChatTab: View {
                 req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: req)
+                    let (data, response) = try await Self.llmSession.data(for: req)
+                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+
                     if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                        var errData = Data()
-                        for try await b in bytes { errData.append(b) }
-                        let errMsg: String
-                        if let json = try? JSONSerialization.jsonObject(with: errData) as? [String: Any],
-                           let errObj = json["error"] as? [String: Any],
-                           let m = errObj["message"] as? String {
-                            errMsg = m
-                        } else {
-                            errMsg = String(data: errData, encoding: .utf8) ?? "HTTP \(http.statusCode)"
-                        }
+                        let errMsg = ((json?["error"] as? [String: Any])?["message"] as? String)
+                            ?? String(data: data, encoding: .utf8)
+                            ?? "HTTP \(http.statusCode)"
                         lastError = NSError(
                             domain: "GeminiAPI",
                             code: http.statusCode,
-                            userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode) (\(targetModel)): \(errMsg)"]
+                            userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode) (\(candidateModel)): \(errMsg)"]
                         )
-                        // If 404 (wrong model name like gemini-3.8-flash) or 400/401/403 on wrong endpoint, try next endpoint/model
                         continue
                     }
 
-                    var accumulated = ""
-                    for try await line in bytes.lines {
-                        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard trimmed.hasPrefix("data:") else { continue }
-                        let payload = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
-                        guard !payload.isEmpty,
-                              let chunkData = payload.data(using: .utf8),
-                              let json = try? JSONSerialization.jsonObject(with: chunkData) as? [String: Any] else { continue }
-                        let candidates = json["candidates"] as? [[String: Any]]
-                        let content = candidates?.first?["content"] as? [String: Any]
-                        let parts = content?["parts"] as? [[String: Any]] ?? []
-                        let nonThought = parts.filter { ($0["thought"] as? Bool) != true }.compactMap { $0["text"] as? String }.joined()
-                        let delta = nonThought.isEmpty ? parts.compactMap { $0["text"] as? String }.joined() : nonThought
-                        if !delta.isEmpty {
-                            accumulated += delta
-                            let partialClean = Self.stripOuterFence(accumulated)
-                            if !partialClean.isEmpty {
-                                await onPartial(partialClean)
-                            }
-                        }
+                    if let errObj = json?["error"] as? [String: Any],
+                       let errMsg = errObj["message"] as? String {
+                        lastError = NSError(
+                            domain: "GeminiAPI",
+                            code: (errObj["code"] as? Int) ?? 400,
+                            userInfo: [NSLocalizedDescriptionKey: errMsg]
+                        )
+                        continue
                     }
 
-                    let cleaned = Self.stripOuterFence(accumulated)
+                    let candidates = json?["candidates"] as? [[String: Any]]
+                    let content = candidates?.first?["content"] as? [String: Any]
+                    let parts = content?["parts"] as? [[String: Any]] ?? []
+                    let nonThoughtTexts = parts
+                        .filter { ($0["thought"] as? Bool) != true }
+                        .compactMap { $0["text"] as? String }
+                    let combined = nonThoughtTexts.isEmpty
+                        ? parts.compactMap { $0["text"] as? String }.joined(separator: "\n")
+                        : nonThoughtTexts.joined(separator: "\n")
+                    let cleaned = Self.stripOuterFence(combined)
                     if !cleaned.isEmpty {
-                        if targetModel != model {
-                            await MainActor.run { self.modelName = targetModel }
-                        }
+                        await onPartial(cleaned)
                         return cleaned
                     }
                 } catch {
