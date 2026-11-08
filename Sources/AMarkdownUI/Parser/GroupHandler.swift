@@ -244,12 +244,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 if tokenIdx < tokens.count {
                     var rawExpr = tokens[tokenIdx]
                     tokenIdx += 1
-                    while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
-                        rawExpr += " " + tokens[tokenIdx]
-                        tokenIdx += 1
-                    }
-                    if hadLeadingParen && rawExpr.hasSuffix(")") {
-                        rawExpr = String(rawExpr.dropLast())
+                    if hadLeadingParen {
+                        while !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                            rawExpr += " " + tokens[tokenIdx]
+                            tokenIdx += 1
+                        }
+                        if rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                    } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                        while tokenIdx < tokens.count && !Self.isNextAttributeToken(tokens[tokenIdx]) {
+                            rawExpr += " " + tokens[tokenIdx]
+                            tokenIdx += 1
+                        }
                     }
                     let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
@@ -262,12 +269,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 let hadLeadingParen = lower.hasPrefix("(")
                 var rawExpr = String(token.dropFirst(hadLeadingParen ? 4 : 3))
                 tokenIdx += 1
-                while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
-                    rawExpr += " " + tokens[tokenIdx]
-                    tokenIdx += 1
-                }
-                if hadLeadingParen && rawExpr.hasSuffix(")") {
-                    rawExpr = String(rawExpr.dropLast())
+                if hadLeadingParen {
+                    while !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                        rawExpr += " " + tokens[tokenIdx]
+                        tokenIdx += 1
+                    }
+                    if rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                    while tokenIdx < tokens.count && !Self.isNextAttributeToken(tokens[tokenIdx]) {
+                        rawExpr += " " + tokens[tokenIdx]
+                        tokenIdx += 1
+                    }
                 }
                 let expr = cleanQuotes(rawExpr)
                 if !expr.isEmpty {
@@ -281,12 +295,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 if tokenIdx < tokens.count {
                     var rawExpr = tokens[tokenIdx]
                     tokenIdx += 1
-                    while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
-                        rawExpr += " " + tokens[tokenIdx]
-                        tokenIdx += 1
-                    }
-                    if hadLeadingParen && rawExpr.hasSuffix(")") {
-                        rawExpr = String(rawExpr.dropLast())
+                    if hadLeadingParen {
+                        while !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                            rawExpr += " " + tokens[tokenIdx]
+                            tokenIdx += 1
+                        }
+                        if rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                    } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                        while tokenIdx < tokens.count && !Self.isNextAttributeToken(tokens[tokenIdx]) {
+                            rawExpr += " " + tokens[tokenIdx]
+                            tokenIdx += 1
+                        }
                     }
                     let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
@@ -299,12 +320,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 let hadLeadingParen = lower.hasPrefix("(")
                 var rawExpr = String(token.dropFirst(hadLeadingParen ? 8 : 7))
                 tokenIdx += 1
-                while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
-                    rawExpr += " " + tokens[tokenIdx]
-                    tokenIdx += 1
-                }
-                if hadLeadingParen && rawExpr.hasSuffix(")") {
-                    rawExpr = String(rawExpr.dropLast())
+                if hadLeadingParen {
+                    while !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                        rawExpr += " " + tokens[tokenIdx]
+                        tokenIdx += 1
+                    }
+                    if rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                    while tokenIdx < tokens.count && !Self.isNextAttributeToken(tokens[tokenIdx]) {
+                        rawExpr += " " + tokens[tokenIdx]
+                        tokenIdx += 1
+                    }
                 }
                 let expr = cleanQuotes(rawExpr)
                 if !expr.isEmpty {
@@ -582,12 +610,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     if i < tokens.count {
                         var rawExpr = tokens[i]
                         i += 1
-                        while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
-                            rawExpr += " " + tokens[i]
-                            i += 1
-                        }
-                        if hadLeadingParen && rawExpr.hasSuffix(")") {
-                            rawExpr = String(rawExpr.dropLast())
+                        if hadLeadingParen {
+                            while !rawExpr.hasSuffix(")") && i < tokens.count {
+                                rawExpr += " " + tokens[i]
+                                i += 1
+                            }
+                            if rawExpr.hasSuffix(")") {
+                                rawExpr = String(rawExpr.dropLast())
+                            }
+                        } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                            while i < tokens.count && !Self.isNextAttributeToken(tokens[i]) {
+                                rawExpr += " " + tokens[i]
+                                i += 1
+                            }
                         }
                         let expr = cleanQuotes(rawExpr)
                         if !expr.isEmpty {
@@ -601,12 +636,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     let hadLeadingParen = lower.hasPrefix("(")
                     var rawExpr = String(token.dropFirst(hadLeadingParen ? 4 : 3))
                     i += 1
-                    while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
-                        rawExpr += " " + tokens[i]
-                        i += 1
-                    }
-                    if hadLeadingParen && rawExpr.hasSuffix(")") {
-                        rawExpr = String(rawExpr.dropLast())
+                    if hadLeadingParen {
+                        while !rawExpr.hasSuffix(")") && i < tokens.count {
+                            rawExpr += " " + tokens[i]
+                            i += 1
+                        }
+                        if rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                    } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                        while i < tokens.count && !Self.isNextAttributeToken(tokens[i]) {
+                            rawExpr += " " + tokens[i]
+                            i += 1
+                        }
                     }
                     let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
@@ -622,12 +664,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     if i < tokens.count {
                         var rawExpr = tokens[i]
                         i += 1
-                        while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
-                            rawExpr += " " + tokens[i]
-                            i += 1
-                        }
-                        if hadLeadingParen && rawExpr.hasSuffix(")") {
-                            rawExpr = String(rawExpr.dropLast())
+                        if hadLeadingParen {
+                            while !rawExpr.hasSuffix(")") && i < tokens.count {
+                                rawExpr += " " + tokens[i]
+                                i += 1
+                            }
+                            if rawExpr.hasSuffix(")") {
+                                rawExpr = String(rawExpr.dropLast())
+                            }
+                        } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                            while i < tokens.count && !Self.isNextAttributeToken(tokens[i]) {
+                                rawExpr += " " + tokens[i]
+                                i += 1
+                            }
                         }
                         let expr = cleanQuotes(rawExpr)
                         if !expr.isEmpty {
@@ -641,12 +690,19 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     let hadLeadingParen = lower.hasPrefix("(")
                     var rawExpr = String(token.dropFirst(hadLeadingParen ? 8 : 7))
                     i += 1
-                    while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
-                        rawExpr += " " + tokens[i]
-                        i += 1
-                    }
-                    if hadLeadingParen && rawExpr.hasSuffix(")") {
-                        rawExpr = String(rawExpr.dropLast())
+                    if hadLeadingParen {
+                        while !rawExpr.hasSuffix(")") && i < tokens.count {
+                            rawExpr += " " + tokens[i]
+                            i += 1
+                        }
+                        if rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                    } else if !rawExpr.hasPrefix("\"") && !rawExpr.hasPrefix("'") {
+                        while i < tokens.count && !Self.isNextAttributeToken(tokens[i]) {
+                            rawExpr += " " + tokens[i]
+                            i += 1
+                        }
                     }
                     let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
@@ -956,10 +1012,31 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         )
     }
 
+    private static func isNextAttributeToken(_ token: String) -> Bool {
+        if token.hasPrefix("{") { return true }
+        if token.hasSuffix(":") { return true }
+        let lower = token.lowercased()
+        let attrPrefixes = [
+            "if:", "if=", "(if:", "unless:", "unless=", "(unless:",
+            "id:", "id=", "columns:", "columns=", "min-cell-width:", "min-width:",
+            "selection:", "bind:", "onselect:", "on-select:", "trigger:",
+            "interactive:", "style:", "color:", "palette:", "grid("
+        ]
+        if attrPrefixes.contains(where: { lower.hasPrefix($0) }) { return true }
+        if lower == "interactive" || lower == "monochrome" || lower == "mono" || lower == "same-color" || lower == "same" || lower == "shades" {
+            return true
+        }
+        return false
+    }
+
     private static func cleanQuotes(_ s: String) -> String {
-        var t = s.trimmingCharacters(in: .whitespaces)
+        let t = s.trimmingCharacters(in: .whitespaces)
         if ((t.hasPrefix("\"") && t.hasSuffix("\"")) || (t.hasPrefix("'") && t.hasSuffix("'"))), t.count >= 2 {
-            t = String(t.dropFirst().dropLast())
+            let quote = t.first!
+            let inner = String(t.dropFirst().dropLast())
+            if !inner.contains(quote) {
+                return inner
+            }
         }
         return t
     }
