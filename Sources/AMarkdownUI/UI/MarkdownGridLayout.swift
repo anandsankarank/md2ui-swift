@@ -48,13 +48,17 @@ struct MarkdownGridLayout: Layout {
         if containerWidth <= 0 { return .zero }
 
         // 2. Calculate Layout
-        let cols = effectiveColumns(in: containerWidth)
-        let cellW = cellWidth(in: containerWidth, columns: cols)
-        let activeIdxs = activeIndices(subviews, cellWidth: cellW)
+        let maxCols = effectiveColumns(in: containerWidth)
+        let initialCellW = cellWidth(in: containerWidth, columns: maxCols)
+        let activeIdxs = activeIndices(subviews, cellWidth: initialCellW)
         guard !activeIdxs.isEmpty else {
             return CGSize(width: containerWidth, height: 0)
         }
 
+        // If fewer active items than computed columns (e.g. mutually exclusive conditionals),
+        // adapt column count to active count so a single active item takes full width.
+        let cols = max(1, min(maxCols, activeIdxs.count))
+        let cellW = cellWidth(in: containerWidth, columns: cols)
         let numRows = rowCount(for: activeIdxs.count, columns: cols)
         var totalHeight: CGFloat = 0
 
@@ -74,9 +78,13 @@ struct MarkdownGridLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
 
-        let cols = effectiveColumns(in: bounds.width)
+        let maxCols = effectiveColumns(in: bounds.width)
+        let initialCellW = cellWidth(in: bounds.width, columns: maxCols)
+        let activeIdxs = activeIndices(subviews, cellWidth: initialCellW)
+        guard !activeIdxs.isEmpty else { return }
+
+        let cols = max(1, min(maxCols, activeIdxs.count))
         let cellW = cellWidth(in: bounds.width, columns: cols)
-        let activeIdxs = activeIndices(subviews, cellWidth: cellW)
         let numRows = rowCount(for: activeIdxs.count, columns: cols)
         var rowY = bounds.minY
 

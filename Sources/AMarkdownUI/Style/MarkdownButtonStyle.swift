@@ -111,6 +111,7 @@ struct MarkdownButtonStyle: ButtonStyle {
                 : (isPressed ? .black : .white)
             container()
                 .font(.body.weight(.medium))
+                .lineLimit(1)
                 .foregroundStyle(fgColor)
                 .padding(.horizontal, horizontalPadding).padding(.vertical, 12)
                 .frame(maxWidth: full ? .infinity : nil, maxHeight: fillContainerHeight ? .infinity : nil, alignment: alignment)
@@ -126,6 +127,7 @@ struct MarkdownButtonStyle: ButtonStyle {
                 : (isDarkBackground ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.clear))
             container()
                 .font(.body.weight(.medium))
+                .lineLimit(1)
                 .foregroundStyle(fgColor)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, 12)
@@ -165,6 +167,7 @@ struct MarkdownButtonStyle: ButtonStyle {
             let fgColor: Color = isDarkBackground ? .white : .primary
             container()
                 .font(.body.weight(.medium))
+                .lineLimit(1)
                 .foregroundStyle(fgColor)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, 8)
