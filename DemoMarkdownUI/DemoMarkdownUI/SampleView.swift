@@ -225,13 +225,15 @@ struct DemoDocumentContentView: View {
 
     enum ViewMode: String, CaseIterable, Identifiable {
         case rendered = "Preview"
-        case source = "Markdown"
+        case editor = "Live Edit"
+        case split = "Split"
         var id: String { rawValue }
     }
 
     var body: some View {
         Group {
-            if viewMode == .rendered {
+            switch viewMode {
+            case .rendered:
                 ScrollView {
                     MarkdownView(markdown: content, values: $mdData)
                         .markdownPadding()
@@ -288,8 +290,50 @@ struct DemoDocumentContentView: View {
                             return true
                         }
                 }
-            } else {
-                RawMarkdownSourceView(markdown: content, filename: "\(filename).\(ext)")
+            case .editor:
+                LiveMduiEditorView(
+                    content: $content,
+                    filename: "\(filename).\(ext)",
+                    onReset: {
+                        content = MarkdownDocumentLoader.load(named: filename, ext: ext)
+                    }
+                )
+            case .split:
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        LiveMduiEditorView(
+                            content: $content,
+                            filename: "\(filename).\(ext)",
+                            onReset: {
+                                content = MarkdownDocumentLoader.load(named: filename, ext: ext)
+                            }
+                        )
+                        .frame(height: max(160, geo.size.height * 0.42))
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Label("Live Rendered UI", systemImage: "sparkles")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("Auto-Recomputed")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+
+                            ScrollView {
+                                MarkdownView(markdown: content, values: $mdData)
+                                    .id(content.hashValue)
+                                    .markdownPadding()
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
             }
         }
         .navigationTitle(title)
@@ -304,7 +348,7 @@ struct DemoDocumentContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 180)
+                .frame(maxWidth: 220)
             }
         }
         .onAppear {
@@ -411,59 +455,69 @@ struct DemoDocumentContentView: View {
     }
 }
 
-// MARK: - Raw Markdown Source Viewer
+// MARK: - Live .mdui Editor View
 
-struct RawMarkdownSourceView: View {
-    let markdown: String
+struct LiveMduiEditorView: View {
+    @Binding var content: String
     let filename: String
+    var onReset: (() -> Void)? = nil
     @State private var copied: Bool = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Image(systemName: "doc.text.fill")
-                        .foregroundStyle(.secondary)
-                    Text(filename)
-                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
-                    Spacer()
-                    Button {
-                        #if os(iOS)
-                        UIPasteboard.general.string = markdown
-                        #elseif os(macOS)
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(markdown, forType: .string)
-                        #endif
-                        copied = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                            copied = false
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            Text(copied ? "Copied" : "Copy Markdown")
-                        }
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(Capsule())
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "pencil.and.outline")
+                    .foregroundStyle(Color.accentColor)
+                Text(filename)
+                    .font(.system(.caption, design: .monospaced, weight: .bold))
+                Spacer()
+                Text("\(content.components(separatedBy: "\n").count) lines · \(content.utf8.count) B")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+
+                if let onReset {
+                    Button("Reset") {
+                        onReset()
                     }
-                    .buttonStyle(.plain)
+                    .font(.caption2.weight(.medium))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color.secondary.opacity(0.06))
 
-                Divider()
-
-                Text(markdown)
-                    .font(.system(size: 13, design: .monospaced))
-                    .lineSpacing(4)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                Button {
+                    #if os(iOS)
+                    UIPasteboard.general.string = content
+                    #elseif os(macOS)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(content, forType: .string)
+                    #endif
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        copied = false
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        Text(copied ? "Copied" : "Copy")
+                    }
+                    .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.08))
+
+            Divider()
+
+            TextEditor(text: $content)
+                .font(.system(size: 13, design: .monospaced))
+                .padding(8)
+                #if os(iOS)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                #endif
         }
         .background(Color.secondary.opacity(0.03))
     }

@@ -44,12 +44,19 @@ enum LLMProvider: String, CaseIterable, Identifiable {
     }
 }
 
+enum MessageDisplayMode: String, CaseIterable, Identifiable {
+    case preview = "UI"
+    case edit = "Edit"
+    case split = "Split"
+    var id: String { rawValue }
+}
+
 struct AIChatMessage: Identifiable {
     let id = UUID()
     let isUser: Bool
     var content: String
     var isActionTurn: Bool = false
-    var showRawSource: Bool = false
+    var displayMode: MessageDisplayMode = .preview
     var telemetry: String = ""
 }
 
@@ -373,51 +380,23 @@ struct AIChatTab: View {
                     } label: {
                         HStack(spacing: 3) {
                             Image(systemName: "doc.on.doc")
-                            Text("Copy .mdui")
+                            Text("Copy")
                         }
                         .font(.caption2.weight(.semibold))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
 
-                    Button(item.showRawSource ? "Hide" : "Raw .mdui") {
-                        msg.wrappedValue.showRawSource.toggle()
+                    Picker("Mode", selection: msg.displayMode) {
+                        ForEach(MessageDisplayMode.allCases) { m in
+                            Text(m.rawValue).tag(m)
+                        }
                     }
-                    .font(.caption2.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 160)
                 }
 
-                if item.showRawSource {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack {
-                            Text(".mdui Source")
-                                .font(.caption2.monospaced().weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button {
-                                copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
-                            } label: {
-                                Label("Copy All", systemImage: "doc.on.doc")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.top, 8)
-
-                        ScrollView(.horizontal, showsIndicators: true) {
-                            Text(item.content)
-                                .font(.system(.caption, design: .monospaced))
-                                .padding(12)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .textSelection(.enabled)
-                } else if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
@@ -430,19 +409,119 @@ struct AIChatTab: View {
                     .background(Color.secondary.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 } else {
-                    MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
-                        .id("\(item.id.uuidString)-\(item.content.utf8.count)")
-                        .onMarkdownActionEvent { event, _ in
-                            await handleActionEvent(event, messageId: item.id)
-                            return true
+                    switch item.displayMode {
+                    case .preview:
+                        MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
+                            .id("\(item.id.uuidString)-\(item.content.utf8.count)")
+                            .onMarkdownActionEvent { event, _ in
+                                await handleActionEvent(event, messageId: item.id)
+                                return true
+                            }
+                            .contextMenu {
+                                Button {
+                                    copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                                } label: {
+                                    Label("Copy .mdui Markup", systemImage: "doc.on.doc")
+                                }
+                            }
+
+                    case .edit:
+                        VStack(alignment: .trailing, spacing: 4) {
+                            HStack {
+                                Label("Live .mdui Editor", systemImage: "pencil.and.outline")
+                                    .font(.caption2.monospaced().weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Spacer()
+                                Text("\(item.content.components(separatedBy: "\n").count) lines · \(item.content.utf8.count) B")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.top, 8)
+
+                            TextEditor(text: msg.content)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .frame(minHeight: 180, maxHeight: 360)
+                                .padding(6)
+                                .background(Color.primary.opacity(0.03))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                #if os(iOS)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                #endif
+
+                            HStack {
+                                Text("💡 Edits re-render the UI dynamically in real time")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Preview UI →") {
+                                    msg.wrappedValue.displayMode = .preview
+                                }
+                                .font(.caption2.weight(.semibold))
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 6)
                         }
-                        .contextMenu {
-                            Button {
-                                copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
-                            } label: {
-                                Label("Copy .mdui Markup", systemImage: "doc.on.doc")
+                        .padding(4)
+                        .background(Color.secondary.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    case .split:
+                        VStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Label("Live .mdui Editor (Top)", systemImage: "pencil.and.outline")
+                                        .font(.caption2.monospaced().weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                    Spacer()
+                                    Text("\(item.content.components(separatedBy: "\n").count) lines · \(item.content.utf8.count) B")
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.top, 6)
+
+                                TextEditor(text: msg.content)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .frame(minHeight: 140, maxHeight: 220)
+                                    .padding(4)
+                                    .background(Color.primary.opacity(0.03))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    #if os(iOS)
+                                    .autocapitalization(.none)
+                                    .disableAutocorrection(true)
+                                    #endif
+                            }
+                            .padding(4)
+                            .background(Color.secondary.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                            Divider()
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Label("Live Dynamic UI (Bottom)", systemImage: "sparkles")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("Auto-Updated")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                }
+                                .padding(.horizontal, 4)
+
+                                MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
+                                    .id("\(item.id.uuidString)-\(item.content.utf8.count)")
+                                    .onMarkdownActionEvent { event, _ in
+                                        await handleActionEvent(event, messageId: item.id)
+                                        return true
+                                    }
                             }
                         }
+                    }
                 }
             }
         }
