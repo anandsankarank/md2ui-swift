@@ -109,6 +109,13 @@ extension AttributedString {
         fontPalette: MarkdownFontPalette,
         colorPalette: MarkdownColorPalette
     ) -> AttributedString {
+        guard runs.contains(where: {
+            $0.attributes.markdownFont != nil ||
+            $0.attributes.markdownColor != nil ||
+            $0.attributes.markdownBackgroundColor != nil
+        }) else {
+            return self
+        }
         var resolved = self
 
         for run in resolved.runs {
@@ -136,6 +143,9 @@ extension AttributedString {
     // Replaces runs tagged with MarkdownInterpolationAttribute with their resolved values,
     // applying any format mask/name and inline font/color style.
     func resolvingInterpolations(state: [String: MarkdownVariable], now: Date = Date(), referenceDate: Date? = nil) -> AttributedString {
+        guard runs.contains(where: { $0.attributes.markdownInterpolation != nil }) else {
+            return self
+        }
         var result = AttributedString()
         for run in runs {
             guard let interp = run.attributes.markdownInterpolation else {

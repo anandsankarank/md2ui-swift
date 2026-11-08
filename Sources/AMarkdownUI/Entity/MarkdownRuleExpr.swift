@@ -68,13 +68,35 @@ public indirect enum MarkdownRuleExpr: Sendable, Equatable, Hashable {
 }
 
 extension MarkdownRuleExpr {
+    private static let redosDetector = try? NSRegularExpression(pattern: #"(\([^)]*[+*][^)]*\))[+*?]"#)
+    private static let regexCacheLock = NSLock()
+    private static nonisolated(unsafe) var regexCache: [String: NSRegularExpression] = [:]
+
     public static func isSafeRegexPattern(_ pattern: String) -> Bool {
         guard !pattern.isEmpty, pattern.count <= 512 else { return false }
-        if let redosDetector = try? NSRegularExpression(pattern: #"(\([^)]*[+*][^)]*\))[+*?]"#),
-           redosDetector.firstMatch(in: pattern, range: NSRange(pattern.startIndex..., in: pattern)) != nil {
+        if let detector = redosDetector,
+           detector.firstMatch(in: pattern, range: NSRange(pattern.startIndex..., in: pattern)) != nil {
             return false
         }
         return true
+    }
+
+    private static func compiledRegex(for pattern: String) -> NSRegularExpression? {
+        guard isSafeRegexPattern(pattern) else { return nil }
+        regexCacheLock.lock()
+        if let cached = regexCache[pattern] {
+            regexCacheLock.unlock()
+            return cached
+        }
+        regexCacheLock.unlock()
+        guard let compiled = try? NSRegularExpression(pattern: pattern) else { return nil }
+        regexCacheLock.lock()
+        if regexCache.count >= 512 {
+            regexCache.removeAll(keepingCapacity: true)
+        }
+        regexCache[pattern] = compiled
+        regexCacheLock.unlock()
+        return compiled
     }
 
     private func resolveField(_ field: String, in state: [String: MarkdownVariable]) -> MarkdownVariable? {
@@ -176,16 +198,14 @@ extension MarkdownRuleExpr {
             }
 
         case .regexMatch(let field, let pattern):
-            guard Self.isSafeRegexPattern(pattern),
-                  case .string(let s) = resolveField(field, in: state),
-                  let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+            guard case .string(let s) = resolveField(field, in: state),
+                  let regex = Self.compiledRegex(for: pattern) else { return false }
             return regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
 
         case .regexNotMatch(let field, let pattern):
             // Nil or empty: let a `required` rule own that case — format rules shouldn't fire.
-            guard Self.isSafeRegexPattern(pattern),
-                  case .string(let s) = resolveField(field, in: state), !s.isEmpty else { return false }
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+            guard case .string(let s) = resolveField(field, in: state), !s.isEmpty,
+                  let regex = Self.compiledRegex(for: pattern) else { return false }
             return regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) == nil
 
         case .numericLT(let field, let rhs):

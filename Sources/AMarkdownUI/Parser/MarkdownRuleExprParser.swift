@@ -33,11 +33,31 @@ import Foundation
 // Field names may use letters, digits, '_', '-', a leading '$' sigil
 // (for $loop.* namespace), and '.' separators for nested paths (album.title).
 enum MarkdownRuleExprParser {
+    private static let cacheLock = NSLock()
+    private static nonisolated(unsafe) var parseCache: [String: MarkdownRuleExpr] = [:]
+
     static func parse(_ input: String, contextField: String? = nil) -> MarkdownRuleExpr? {
+        let cacheKey = "\(contextField ?? "")|\(input)"
+        cacheLock.lock()
+        if let cached = parseCache[cacheKey] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
         var lexer = Lexer(input, contextField: contextField)
         let tokens = lexer.tokenize()
         var pos = 0
-        return parseOr(tokens, pos: &pos)
+        let parsed = parseOr(tokens, pos: &pos)
+        if let parsed {
+            cacheLock.lock()
+            if parseCache.count >= 512 {
+                parseCache.removeAll(keepingCapacity: true)
+            }
+            parseCache[cacheKey] = parsed
+            cacheLock.unlock()
+        }
+        return parsed
     }
 
     // MARK: - Recursive Descent
