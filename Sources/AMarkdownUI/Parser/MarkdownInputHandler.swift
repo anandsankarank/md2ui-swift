@@ -62,6 +62,10 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
             return true
         }
         if trimmed.hasPrefix("???"), trimmed.count > 3 {
+            if !stack.isEmpty, !stack[stack.count - 1].inContent {
+                let unclosed = stack.removeLast()
+                emitInput(unclosed)
+            }
             let remainder = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
             if let singleLineFrame = Self.parseSingleLine(remainder: remainder) {
                 parser.closeImplicitBlocks()
@@ -72,6 +76,11 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
         }
         if !stack.isEmpty {
             if !stack[stack.count - 1].inContent {
+                if trimmed.hasPrefix(":::") || trimmed.hasPrefix("|||") || trimmed.hasPrefix("#") || trimmed.hasPrefix("~~~") {
+                    let unclosed = stack.removeLast()
+                    emitInput(unclosed)
+                    return false
+                }
                 return handleAttribute(trimmed: trimmed)
             } else {
                 stack[stack.count - 1].bodyLines.append(line)

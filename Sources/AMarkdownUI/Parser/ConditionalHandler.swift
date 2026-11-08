@@ -72,6 +72,36 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         if trimmed.hasPrefix("|||"), trimmed.count > 3 {
             let expr = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
             guard !expr.isEmpty else { return false }
+            let lowerExpr = expr.lowercased()
+
+            // Support `||| else` or `||| else:` as the false branch of the active conditional
+            if (lowerExpr == "else" || lowerExpr == "else:"),
+               let last = condStack.last, !last.isSwitch, last.phase == .trueView {
+                parser.closeImplicitBlocks()
+                let id = last.id
+                parser.emitEnd(.conditionalTrue(id: id))
+                parser.emitStart(.conditionalFalse(id: id))
+                condStack[condStack.count - 1].phase = .falseView
+                return true
+            }
+
+            // Support `||| else if <expr>` or `||| elif <expr>` by closing the previous branch
+            if lowerExpr.hasPrefix("else if ") || lowerExpr.hasPrefix("elif ") {
+                let prefixLen = lowerExpr.hasPrefix("else if ") ? 8 : 5
+                let stripped = String(expr.dropFirst(prefixLen)).trimmingCharacters(in: .whitespaces)
+                if !condStack.isEmpty, !condStack[condStack.count - 1].isSwitch {
+                    closeCurrentItem(condStack.removeLast())
+                }
+                guard !stripped.isEmpty else { return false }
+                return handleOpen(exprString: stripped)
+            }
+
+            // Support chained mutually-exclusive `||| @var == "a"` ... `||| @var == "b"` ... `|||`
+            if let last = condStack.last, !last.isSwitch, last.phase == .trueView,
+               Self.isSameVariableEqualityChain(last.exprString, expr) {
+                closeCurrentItem(condStack.removeLast())
+            }
+
             return handleOpen(exprString: expr)
         }
 
@@ -113,7 +143,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         if item.isSwitch {
             return handleSwitchInFence(trimmed: trimmed, index: index)
         } else {
-            if item.phase == .trueView, trimmed == "else:" {
+            if item.phase == .trueView, (trimmed == "else:" || trimmed == "else") {
                 parser.closeImplicitBlocks()
                 let id = item.id
                 parser.emitEnd(.conditionalTrue(id: id))
@@ -123,6 +153,23 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
             }
             return false
         }
+    }
+
+    private static func isSameVariableEqualityChain(_ prevExpr: String, _ nextExpr: String) -> Bool {
+        guard !prevExpr.contains("{{"), !nextExpr.contains("{{") else { return false }
+        guard let v1 = extractEqualityVariable(prevExpr),
+              let v2 = extractEqualityVariable(nextExpr) else { return false }
+        return v1 == v2
+    }
+
+    private static func extractEqualityVariable(_ expr: String) -> String? {
+        guard let eqIdx = expr.range(of: "==") else { return nil }
+        var lhs = String(expr[..<eqIdx.lowerBound]).trimmingCharacters(in: .whitespaces)
+        if lhs.hasPrefix("@") { lhs = String(lhs.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        guard !lhs.isEmpty, lhs.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }) else {
+            return nil
+        }
+        return lhs
     }
 
     private func handleSwitchInFence(trimmed: String, index: Int) -> Bool {
