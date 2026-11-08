@@ -114,6 +114,7 @@ struct AIChatTab: View {
     When the user clicks a submit/named action button, you will receive:
     [USER_UI_ACTION] {"action":"...","state":{...}}
     Respond with the next interactive .mdui screen reflecting their submitted state.
+    For any general, news, election, finance, or informational query, immediately generate an interactive .mdui dashboard with ::: card, ::: barChart / ::: pieChart, pipe tables, and ??? filter controls.
     """
 
     private let starterPrompts: [(String, String)] = [
@@ -546,7 +547,11 @@ struct AIChatTab: View {
         }
 
         do {
-            let result = try await fetchCloudResponse(prompt: promptString)
+            let result = try await fetchCloudResponse(prompt: promptString) { partial in
+                messages[idx].content = partial
+                let tok = max(1, partial.count / 4)
+                messages[idx].telemetry = "Streaming · \(tok) tok · \(partial.utf8.count) B"
+            }
             messages[idx].content = result
             let tok = max(1, result.count / 4)
             messages[idx].telemetry = "✓ \(tok) tok · \(result.utf8.count) B"
@@ -574,7 +579,10 @@ struct AIChatTab: View {
         return trimmed
     }
 
-    private func fetchCloudResponse(prompt: String) async throws -> String {
+    private func fetchCloudResponse(
+        prompt: String,
+        onPartial: @MainActor (String) -> Void
+    ) async throws -> String {
         let key = activeApiKey
         let cleanModel = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         if provider.requiresAPIKey && key.isEmpty {
@@ -588,35 +596,12 @@ struct AIChatTab: View {
         case .simulated:
             return Self.simulatedResponse(for: prompt, actionPayload: nil)
         case .gemini:
-            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
-            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
-            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent?key=\(encodedKey)"
-            guard let url = URL(string: urlStr) else { throw URLError(.badURL) }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let body: [String: Any] = [
-                "systemInstruction": ["parts": [["text": systemPrompt]]],
-                "contents": [["role": "user", "parts": [["text": prompt]]]]
-            ]
-            req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (data, _) = try await URLSession.shared.data(for: req)
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            if let errObj = json?["error"] as? [String: Any],
-               let errMsg = errObj["message"] as? String {
-                throw NSError(domain: "GeminiAPI", code: (errObj["code"] as? Int) ?? 400, userInfo: [NSLocalizedDescriptionKey: errMsg])
-            }
-            let candidates = json?["candidates"] as? [[String: Any]]
-            let content = candidates?.first?["content"] as? [String: Any]
-            let parts = content?["parts"] as? [[String: Any]] ?? []
-            let nonThoughtTexts = parts
-                .filter { ($0["thought"] as? Bool) != true }
-                .compactMap { $0["text"] as? String }
-            let combined = nonThoughtTexts.isEmpty
-                ? parts.compactMap { $0["text"] as? String }.joined(separator: "\n")
-                : nonThoughtTexts.joined(separator: "\n")
-            let cleaned = Self.stripOuterFence(combined)
-            return cleaned.isEmpty ? "::: card\nNo response from Gemini (\(cleanModel))\n:::" : cleaned
+            return try await callGeminiAPI(
+                model: cleanModel,
+                key: key,
+                prompt: prompt,
+                onPartial: onPartial
+            )
         case .openai, .ollama:
             let endpoint = provider == .ollama
                 ? "http://localhost:11434/v1/chat/completions"
@@ -624,6 +609,7 @@ struct AIChatTab: View {
             guard let url = URL(string: endpoint) else { throw URLError(.badURL) }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
+            req.timeoutInterval = 180
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if provider == .openai {
                 req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -651,6 +637,7 @@ struct AIChatTab: View {
             guard let url = URL(string: "https://api.anthropic.com/v1/messages") else { throw URLError(.badURL) }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
+            req.timeoutInterval = 180
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue(key, forHTTPHeaderField: "x-api-key")
             req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -672,6 +659,108 @@ struct AIChatTab: View {
             let cleaned = Self.stripOuterFence(rawText)
             return cleaned.isEmpty ? "::: card\nNo response\n:::" : cleaned
         }
+    }
+
+    private func callGeminiAPI(
+        model: String,
+        key: String,
+        prompt: String,
+        onPartial: @MainActor (String) -> Void
+    ) async throws -> String {
+        let isVertexExpressKey = key.hasPrefix("AQ.")
+        let candidateModels = model == "gemini-2.5-flash" ? [model] : [model, "gemini-2.5-flash", "gemini-2.0-flash"]
+        var lastError: Error?
+
+        for targetModel in candidateModels {
+            let encodedModel = targetModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? targetModel
+            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+
+            // Try Vertex AI Express endpoint first if key starts with "AQ.", otherwise Google AI Studio first
+            let endpoints: [String] = isVertexExpressKey
+                ? [
+                    "https://aiplatform.googleapis.com/v1/publishers/google/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)",
+                    "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)"
+                ]
+                : [
+                    "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)",
+                    "https://aiplatform.googleapis.com/v1/publishers/google/models/\(encodedModel):streamGenerateContent?alt=sse&key=\(encodedKey)"
+                ]
+
+            for sseUrlStr in endpoints {
+                guard let sseUrl = URL(string: sseUrlStr) else { continue }
+                var req = URLRequest(url: sseUrl)
+                req.httpMethod = "POST"
+                req.timeoutInterval = 90
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                let body: [String: Any] = [
+                    "systemInstruction": ["parts": [["text": systemPrompt]]],
+                    "contents": [["role": "user", "parts": [["text": prompt]]]]
+                ]
+                req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+                do {
+                    let (bytes, response) = try await URLSession.shared.bytes(for: req)
+                    if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                        var errData = Data()
+                        for try await b in bytes { errData.append(b) }
+                        let errMsg: String
+                        if let json = try? JSONSerialization.jsonObject(with: errData) as? [String: Any],
+                           let errObj = json["error"] as? [String: Any],
+                           let m = errObj["message"] as? String {
+                            errMsg = m
+                        } else {
+                            errMsg = String(data: errData, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+                        }
+                        lastError = NSError(
+                            domain: "GeminiAPI",
+                            code: http.statusCode,
+                            userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode) (\(targetModel)): \(errMsg)"]
+                        )
+                        // If 404 (wrong model name like gemini-3.8-flash) or 400/401/403 on wrong endpoint, try next endpoint/model
+                        continue
+                    }
+
+                    var accumulated = ""
+                    for try await line in bytes.lines {
+                        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard trimmed.hasPrefix("data:") else { continue }
+                        let payload = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                        guard !payload.isEmpty,
+                              let chunkData = payload.data(using: .utf8),
+                              let json = try? JSONSerialization.jsonObject(with: chunkData) as? [String: Any] else { continue }
+                        let candidates = json["candidates"] as? [[String: Any]]
+                        let content = candidates?.first?["content"] as? [String: Any]
+                        let parts = content?["parts"] as? [[String: Any]] ?? []
+                        let nonThought = parts.filter { ($0["thought"] as? Bool) != true }.compactMap { $0["text"] as? String }.joined()
+                        let delta = nonThought.isEmpty ? parts.compactMap { $0["text"] as? String }.joined() : nonThought
+                        if !delta.isEmpty {
+                            accumulated += delta
+                            let partialClean = Self.stripOuterFence(accumulated)
+                            if !partialClean.isEmpty {
+                                await onPartial(partialClean)
+                            }
+                        }
+                    }
+
+                    let cleaned = Self.stripOuterFence(accumulated)
+                    if !cleaned.isEmpty {
+                        if targetModel != model {
+                            await MainActor.run { self.modelName = targetModel }
+                        }
+                        return cleaned
+                    }
+                } catch {
+                    lastError = error
+                    continue
+                }
+            }
+        }
+
+        throw lastError ?? NSError(
+            domain: "GeminiAPI",
+            code: 500,
+            userInfo: [NSLocalizedDescriptionKey: "Could not reach Gemini API with model '\(model)'."]
+        )
     }
 
     static func simulatedResponse(for userText: String, actionPayload: (action: String, state: [String: String])?) -> String {
