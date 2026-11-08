@@ -68,6 +68,7 @@ struct AIChatTab: View {
     @AppStorage("amdui_key_openai") private var openaiKey: String = ""
     @State private var systemPrompt: String = Self.compactSystemPrompt
     @State private var showSettingsSheet: Bool = false
+    @State private var copiedNotice: String? = nil
 
     private var activeApiKeyBinding: Binding<String> {
         switch provider {
@@ -182,6 +183,24 @@ struct AIChatTab: View {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if let notice = copiedNotice {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(notice)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.top, 8)
+                }
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: copiedNotice)
             .sheet(isPresented: $showSettingsSheet) {
                 settingsSheet
             }
@@ -273,6 +292,26 @@ struct AIChatTab: View {
         .background(Color.secondary.opacity(0.06))
     }
 
+    private func copyToClipboard(_ text: String, label: String = "Copied to Clipboard") {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+        withAnimation(.spring()) {
+            copiedNotice = label
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            withAnimation(.spring()) {
+                if copiedNotice == label {
+                    copiedNotice = nil
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func messageRow(for msg: Binding<AIChatMessage>) -> some View {
         let item = msg.wrappedValue
@@ -280,20 +319,41 @@ struct AIChatTab: View {
             HStack {
                 Spacer(minLength: 40)
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(item.isActionTurn ? "⚡ Bidirectional UI Action → LLM" : "You")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Button {
+                            copyToClipboard(item.content, label: "✓ Copied User Prompt")
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy prompt text")
+
+                        Text(item.isActionTurn ? "⚡ Bidirectional UI Action → LLM" : "You")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+
                     Text(item.content)
                         .font(item.isActionTurn ? .system(.caption, design: .monospaced) : .subheadline)
                         .padding(12)
                         .background(item.isActionTurn ? Color.indigo.opacity(0.18) : Color.accentColor)
                         .foregroundStyle(item.isActionTurn ? Color.primary : Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .contextMenu {
+                            Button {
+                                copyToClipboard(item.content, label: "✓ Copied User Prompt")
+                            } label: {
+                                Label("Copy Prompt Text", systemImage: "doc.on.doc")
+                            }
+                        }
                 }
             }
+            .textSelection(.enabled)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 6) {
                     Text("🤖 A-MDUI Agent (\(modelName))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -307,7 +367,20 @@ struct AIChatTab: View {
                             .clipShape(Capsule())
                     }
                     Spacer()
-                    Button(item.showRawSource ? "Hide .mdui" : "Raw .mdui") {
+
+                    Button {
+                        copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "doc.on.doc")
+                            Text("Copy .mdui")
+                        }
+                        .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button(item.showRawSource ? "Hide" : "Raw .mdui") {
                         msg.wrappedValue.showRawSource.toggle()
                     }
                     .font(.caption2.weight(.semibold))
@@ -316,14 +389,34 @@ struct AIChatTab: View {
                 }
 
                 if item.showRawSource {
-                    ScrollView(.horizontal, showsIndicators: true) {
-                        Text(item.content)
-                            .font(.system(.caption, design: .monospaced))
-                            .padding(12)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack {
+                            Text(".mdui Source")
+                                .font(.caption2.monospaced().weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button {
+                                copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                            } label: {
+                                Label("Copy All", systemImage: "doc.on.doc")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.top, 8)
+
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            Text(item.content)
+                                .font(.system(.caption, design: .monospaced))
+                                .padding(12)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.secondary.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .textSelection(.enabled)
                 } else if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     HStack(spacing: 8) {
                         ProgressView()
@@ -342,6 +435,13 @@ struct AIChatTab: View {
                         .onMarkdownActionEvent { event, _ in
                             await handleActionEvent(event, messageId: item.id)
                             return true
+                        }
+                        .contextMenu {
+                            Button {
+                                copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                            } label: {
+                                Label("Copy .mdui Markup", systemImage: "doc.on.doc")
+                            }
                         }
                 }
             }
