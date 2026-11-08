@@ -1,0 +1,648 @@
+//
+//  AIChatView.swift
+//  DemoMarkdownUI
+//
+//  Live LLM-to-Native-UI Agent Chat powered by A-MarkdownUI (.mdui).
+//
+
+import SwiftUI
+import AMarkdownUI
+
+enum LLMProvider: String, CaseIterable, Identifiable {
+    case simulated = "⚡ Simulated Agent (No Key)"
+    case gemini = "✨ Google Gemini"
+    case openai = "🧠 OpenAI"
+    case claude = "🎭 Anthropic Claude"
+    case ollama = "🦙 Local Ollama"
+
+    var id: String { rawValue }
+
+    var defaultModel: String {
+        switch self {
+        case .simulated: return "amdui-sim-v1"
+        case .gemini: return "gemini-2.5-flash"
+        case .openai: return "gpt-4o-mini"
+        case .claude: return "claude-sonnet-4-20250514"
+        case .ollama: return "llama3.2"
+        }
+    }
+
+    var requiresAPIKey: Bool {
+        switch self {
+        case .simulated, .ollama: return false
+        case .gemini, .openai, .claude: return true
+        }
+    }
+}
+
+struct AIChatMessage: Identifiable {
+    let id = UUID()
+    let isUser: Bool
+    var content: String
+    var isActionTurn: Bool = false
+    var showRawSource: Bool = false
+    var telemetry: String = ""
+}
+
+struct AIChatTab: View {
+    let onAction: (String) -> Void
+
+    @State private var messages: [AIChatMessage] = []
+    @State private var messageStates: [UUID: [String: MarkdownVariable]] = [:]
+    @State private var inputText: String = ""
+    @State private var isStreaming: Bool = false
+
+    @State private var provider: LLMProvider = .simulated
+    @State private var modelName: String = LLMProvider.simulated.defaultModel
+    @State private var apiKey: String = ""
+    @State private var systemPrompt: String = Self.compactSystemPrompt
+    @State private var showSettingsSheet: Bool = false
+
+    static let compactSystemPrompt = """
+    You are an AI UI agent that responds exclusively in raw A-MarkdownUI (.mdui) markup (never wrap your entire response in ```mdui code fences).
+    In addition to standard Markdown (# headings, **bold**, lists, | tables |), use these 6 A-MarkdownUI directives to build interactive native UIs:
+
+    1. STATE (@key): Declare reactive variables at the top of the document:
+       @cabin("economy")  @passengers(2)  @items([{"id":"1","name":"Pro Plan","price":49}])
+    2. INTERPOLATION ({{ }}): Inline variables, math, fallbacks, filters, and styles:
+       {{ passengers * 199 | 0 | currency }{.bold, #38bdf8}} (Filters: currency, percent, date, relativeTime, countdown, uppercase)
+    3. CONTAINERS (:::): Wrap sections in ::: card, ::: grid columns:2, ::: row, ::: flow, ::: auto, ::: hero, or ::: barChart / ::: lineChart / ::: pieChart (with a pipe table inside). Close every container with :::. Add conditionals via ::: card if: @cabin == "business".
+    4. INPUTS (???): Interactive form controls bound to @id:
+       ??? cabin
+       typeOf: segmented
+       options: ["economy", "business", "first"]
+       label: Select Cabin Class
+       ???
+       (Supported typeOf: text, email, password, number, phone, picker, segmented, toggle, slider, date)
+       Add validation: /// email: empty -> "Email is required" or /// confirm: != @password -> "Must match"
+    5. CONDITIONALS (|||) & LOOPS (~~~):
+       ||| @cabin == "business" ... ||| else ... |||
+       ~~~ items as item ... {{ item.name }} ... ~~~
+    6. ACTIONS:
+       - Local state mutation: [+ Passenger](action:set:passengers={{passengers+1}}){secondary}
+       - Submit / Agent turn trigger: [Confirm Booking](action:submit){primary}
+
+    When the user clicks a submit/named action button, you will receive:
+    [USER_UI_ACTION] {"action":"...","state":{...}}
+    Respond with the next interactive .mdui screen reflecting their submitted state.
+    """
+
+    private let starterPrompts: [(String, String)] = [
+        ("✈️ Flight Booking", "Book a flight to Tokyo for 2 passengers with cabin upgrades"),
+        ("🛍️ Tech Store", "Show a tech store with filterable products and express checkout"),
+        ("🔐 Account Signup", "Create a multi-step account registration form with Personal and Business EIN validation"),
+        ("📊 SaaS Telemetry", "Generate a SaaS executive revenue and P99 latency dashboard with charts")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                starterBar
+
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 16) {
+                            ForEach($messages) { $msg in
+                                messageRow(for: $msg)
+                                    .id(msg.id)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .onChange(of: messages.count) { _ in
+                        if let lastId = messages.last?.id {
+                            withAnimation {
+                                proxy.scrollTo(lastId, anchor: .bottom)
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                composerBar
+            }
+            .navigationTitle("AI Agent Studio")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        Label(provider.rawValue, systemImage: "slider.horizontal.3")
+                    }
+                }
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        messages.removeAll()
+                        messageStates.removeAll()
+                        Task {
+                            await sendTurn(userText: starterPrompts[0].1, actionPayload: nil)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                    }
+                }
+            }
+            .sheet(isPresented: $showSettingsSheet) {
+                settingsSheet
+            }
+            .onAppear {
+                if messages.isEmpty {
+                    Task {
+                        await sendTurn(userText: starterPrompts[0].1, actionPayload: nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private var starterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(starterPrompts, id: \.0) { chip in
+                    Button {
+                        Task {
+                            await sendTurn(userText: chip.1, actionPayload: nil)
+                        }
+                    } label: {
+                        Text(chip.0)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor.opacity(0.12))
+                            .clipShape(Capsule())
+                    }
+                    .disabled(isStreaming)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .background(Color.secondary.opacity(0.06))
+    }
+
+    @ViewBuilder
+    private func messageRow(for msg: Binding<AIChatMessage>) -> some View {
+        let item = msg.wrappedValue
+        if item.isUser {
+            HStack {
+                Spacer(minLength: 40)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(item.isActionTurn ? "⚡ Bidirectional UI Action → LLM" : "You")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(item.content)
+                        .font(item.isActionTurn ? .system(.caption, design: .monospaced) : .subheadline)
+                        .padding(12)
+                        .background(item.isActionTurn ? Color.indigo.opacity(0.18) : Color.accentColor)
+                        .foregroundStyle(item.isActionTurn ? Color.primary : Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("🤖 A-MDUI Agent (\(modelName))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    if !item.telemetry.isEmpty {
+                        Text(item.telemetry)
+                            .font(.system(.caption2, design: .monospaced))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.14))
+                            .foregroundStyle(.green)
+                            .clipShape(Capsule())
+                    }
+                    Spacer()
+                    Button(item.showRawSource ? "Hide .mdui" : "Raw .mdui") {
+                        msg.wrappedValue.showRawSource.toggle()
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+
+                if item.showRawSource {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        Text(item.content)
+                            .font(.system(.caption, design: .monospaced))
+                            .padding(12)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
+                        .onMarkdownActionEvent { event, _ in
+                            await handleActionEvent(event, messageId: item.id)
+                            return true
+                        }
+                }
+            }
+        }
+    }
+
+    private var composerBar: some View {
+        HStack(spacing: 10) {
+            TextField("Ask the agent to generate an interactive .mdui screen...", text: $inputText)
+                .textFieldStyle(.roundedBorder)
+                .disabled(isStreaming)
+                .onSubmit {
+                    submitInput()
+                }
+
+            Button {
+                submitInput()
+            } label: {
+                Text(isStreaming ? "..." : "Send")
+                    .fontWeight(.semibold)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isStreaming || inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(12)
+    }
+
+    private var settingsSheet: some View {
+        NavigationStack {
+            Form {
+                Section("LLM Provider & Model") {
+                    Picker("Provider", selection: $provider) {
+                        ForEach(LLMProvider.allCases) { p in
+                            Text(p.rawValue).tag(p)
+                        }
+                    }
+                    .onChange(of: provider) { newValue in
+                        modelName = newValue.defaultModel
+                    }
+
+                    TextField("Model ID", text: $modelName)
+
+                    if provider.requiresAPIKey {
+                        SecureField("API Key", text: $apiKey)
+                    }
+                }
+
+                Section("Ultra-Compact ~220-Token System Prompt") {
+                    TextEditor(text: $systemPrompt)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(minHeight: 220)
+                }
+            }
+            .navigationTitle("Agent Configuration")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        showSettingsSheet = false
+                    }
+                }
+            }
+        }
+    }
+
+    private func stateBinding(for messageId: UUID) -> Binding<[String: MarkdownVariable]> {
+        Binding(
+            get: { messageStates[messageId] ?? [:] },
+            set: { messageStates[messageId] = $0 }
+        )
+    }
+
+    private func submitInput() {
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isStreaming else { return }
+        inputText = ""
+        Task {
+            await sendTurn(userText: trimmed, actionPayload: nil)
+        }
+    }
+
+    private func handleActionEvent(_ event: MarkdownActionEvent, messageId: UUID) async {
+        let currentState = messageStates[messageId] ?? [:]
+        var stateDict: [String: String] = [:]
+        for (k, v) in currentState {
+            stateDict[k] = v.displayValue
+        }
+
+        switch event {
+        case .submit(let id, let values):
+            for (k, v) in values {
+                stateDict[k] = v.displayValue
+            }
+            onAction("Dispatched Form Submit [\(id)] to LLM Agent")
+            await sendTurn(userText: "", actionPayload: (action: id.isEmpty ? "submit" : id, state: stateDict))
+
+        case .event(let name, _):
+            onAction("Dispatched Action [\(name)] to LLM Agent")
+            await sendTurn(userText: "", actionPayload: (action: name, state: stateDict))
+
+        default:
+            break
+        }
+    }
+
+    @MainActor
+    private func sendTurn(userText: String, actionPayload: (action: String, state: [String: String])?) async {
+        isStreaming = true
+        defer { isStreaming = false }
+
+        let promptString: String
+        if let actionPayload {
+            let statePairs = actionPayload.state
+                .sorted(by: { $0.key < $1.key })
+                .map { "\"\($0.key)\":\"\($0.value)\"" }
+                .joined(separator: ",")
+            promptString = "[USER_UI_ACTION] {\"action\":\"\(actionPayload.action)\",\"state\":{\(statePairs)}}"
+            messages.append(AIChatMessage(isUser: true, content: promptString, isActionTurn: true))
+        } else {
+            promptString = userText
+            messages.append(AIChatMessage(isUser: true, content: userText, isActionTurn: false))
+        }
+
+        let assistantMsg = AIChatMessage(isUser: false, content: "", telemetry: "Streaming...")
+        messages.append(assistantMsg)
+        let idx = messages.count - 1
+
+        if provider == .simulated {
+            let fullMdui = Self.simulatedResponse(for: userText, actionPayload: actionPayload)
+            let lines = fullMdui.components(separatedBy: "\n")
+            var accumulated = ""
+            for (i, line) in lines.enumerated() {
+                accumulated += (i == 0 ? "" : "\n") + line
+                messages[idx].content = accumulated
+                let tok = max(1, accumulated.count / 4)
+                messages[idx].telemetry = "\(tok) tok · \(accumulated.utf8.count) B"
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            let tok = max(1, accumulated.count / 4)
+            messages[idx].telemetry = "✓ \(tok) tok · \(accumulated.utf8.count) B"
+            return
+        }
+
+        do {
+            let result = try await fetchCloudResponse(prompt: promptString)
+            messages[idx].content = result
+            let tok = max(1, result.count / 4)
+            messages[idx].telemetry = "✓ \(tok) tok · \(result.utf8.count) B"
+        } catch {
+            messages[idx].content = """
+            ::: negativeCard
+            ### ⚠️ LLM Request Failed
+            \(error.localizedDescription)
+            :::
+            """
+            messages[idx].telemetry = "Error"
+        }
+    }
+
+    private func fetchCloudResponse(prompt: String) async throws -> String {
+        switch provider {
+        case .simulated:
+            return Self.simulatedResponse(for: prompt, actionPayload: nil)
+        case .gemini:
+            let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(modelName):generateContent?key=\(apiKey)"
+            guard let url = URL(string: urlStr) else { throw URLError(.badURL) }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: [String: Any] = [
+                "systemInstruction": ["parts": [["text": systemPrompt]]],
+                "contents": [["role": "user", "parts": [["text": prompt]]]]
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: req)
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let candidates = json?["candidates"] as? [[String: Any]]
+            let content = candidates?.first?["content"] as? [String: Any]
+            let parts = content?["parts"] as? [[String: Any]]
+            return (parts?.first?["text"] as? String) ?? "::: card\nNo response\n:::"
+        case .openai, .ollama:
+            let endpoint = provider == .ollama
+                ? "http://localhost:11434/v1/chat/completions"
+                : "https://api.openai.com/v1/chat/completions"
+            guard let url = URL(string: endpoint) else { throw URLError(.badURL) }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if provider == .openai {
+                req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            }
+            let body: [String: Any] = [
+                "model": modelName,
+                "messages": [
+                    ["role": "system", "content": systemPrompt],
+                    ["role": "user", "content": prompt]
+                ]
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: req)
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let choices = json?["choices"] as? [[String: Any]]
+            let message = choices?.first?["message"] as? [String: Any]
+            return (message?["content"] as? String) ?? "::: card\nNo response\n:::"
+        case .claude:
+            guard let url = URL(string: "https://api.anthropic.com/v1/messages") else { throw URLError(.badURL) }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+            req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            let body: [String: Any] = [
+                "model": modelName,
+                "max_tokens": 2048,
+                "system": [["type": "text", "text": systemPrompt, "cache_control": ["type": "ephemeral"]]],
+                "messages": [["role": "user", "content": prompt]]
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: req)
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let content = json?["content"] as? [[String: Any]]
+            return (content?.first?["text"] as? String) ?? "::: card\nNo response\n:::"
+        }
+    }
+
+    static func simulatedResponse(for userText: String, actionPayload: (action: String, state: [String: String])?) -> String {
+        if let actionPayload {
+            let act = actionPayload.action
+            let st = actionPayload.state
+            if act == "searchFlights" {
+                let dest = st["destination"] ?? "Tokyo (HND)"
+                let cabin = st["cabin"] ?? "business"
+                let pax = Int(st["passengers"] ?? "2") ?? 2
+                return """
+                @selectedFlight("NH-107")
+                @seatPref("Window")
+                @passengers(\(pax))
+
+                ::: card
+                ### ✈️ Select Outbound Flight to \(dest)
+                Showing availability for **\(pax) traveler(s)** in **\(cabin.uppercased())** class.
+
+                ??? selectedFlight
+                typeOf: segmented
+                options: ["NH-107", "JL-005", "UA-837"]
+                label: Select Flight
+                ???
+
+                ??? seatPref
+                typeOf: segmented
+                options: ["Window", "Aisle", "Suite Pair"]
+                label: Seat Preference
+                ???
+
+                [Issue Instant Boarding Pass](action:issueBoardingPass){primary}
+                :::
+                """
+            }
+            if act == "issueBoardingPass" {
+                let flight = st["selectedFlight"] ?? "NH-107"
+                let seat = st["seatPref"] ?? "Window"
+                return """
+                @gateCountdown(1800)
+                ::: positiveCard
+                ### ✅ Boarding Pass Issued · \(flight)
+                Seat: **\(seat)** · Priority Group 1 · Gate Closes In: **{{ gateCountdown || countdown }}**
+                :::
+                """
+            }
+            let summary = st.sorted(by: { $0.key < $1.key }).map { "- **\($0.key)**: `\($0.value)`" }.joined(separator: "\n")
+            return """
+            ::: positiveCard
+            ### ✅ Action Received by Agent: `\(act)`
+            \(summary.isEmpty ? "- Confirmed" : summary)
+            :::
+            """
+        }
+
+        let lower = userText.lowercased()
+        if lower.contains("store") || lower.contains("product") {
+            return """
+            @selectedProduct("Pro Wireless Headphones")
+            @qty(1)
+            @price(299)
+
+            ::: card
+            # 🛍️ Tech Store & Express Checkout
+            ??? selectedProduct
+            typeOf: segmented
+            options: ["Pro Wireless Headphones", "Mechanical Keyboard 75%", "4K OLED Monitor"]
+            label: Select Hardware
+            ???
+
+            ??? qty
+            typeOf: slider
+            min: 1
+            max: 5
+            label: Quantity (@qty)
+            ???
+
+            Total: **{{ qty * price || currency }}**
+
+            [Complete Express Order](action:submit){primary}
+            :::
+            """
+        }
+
+        if lower.contains("account") || lower.contains("signup") || lower.contains("validation") {
+            return """
+            @accountType("business")
+            @workEmail("alex@acme.io")
+            @taxId("12-3456789")
+
+            ::: card
+            # 🔐 Enterprise Workspace Signup
+            ??? accountType
+            typeOf: segmented
+            options: ["personal", "business"]
+            label: Account Type
+            ???
+
+            ??? workEmail
+            typeOf: email
+            label: Work Email
+            required: true
+            /// workEmail: empty -> "Work email is required"
+            ???
+
+            ::: card if: @accountType == "business"
+            ??? taxId
+            typeOf: text
+            label: US EIN (XX-XXXXXXX)
+            required: true
+            /// taxId: !matches("^[0-9]{2}-[0-9]{7}$") -> "Invalid EIN format"
+            ???
+            :::
+
+            [Create Verified Account](action:submit){primary}
+            :::
+            """
+        }
+
+        if lower.contains("dashboard") || lower.contains("saas") || lower.contains("chart") {
+            return """
+            @region("Global")
+            @nodes(6)
+
+            ::: card
+            # 📊 CloudPulse Executive Telemetry
+            ??? region
+            typeOf: segmented
+            options: ["Global", "US-East", "EU-Central", "AP-Tokyo"]
+            label: Region
+            ???
+
+            Active Region: **{{ region }}** · Cluster Cost: **{{ nodes * 140 || currency }}/mo**
+
+            ::: barChart
+            | Region | Requests (M) |
+            |---|---|
+            | US-East | 48.2 |
+            | EU-Central | 34.6 |
+            | AP-Tokyo | 29.1 |
+            :::
+
+            [+1 Node](action:set:nodes={{nodes+1}}){secondary}
+            [Dispatch SLA Report](action:submit){primary}
+            :::
+            """
+        }
+
+        return """
+        @destination("Tokyo (HND)")
+        @cabin("business")
+        @passengers(2)
+
+        ::: card
+        # ✈️ AI Flight Concierge
+        ??? destination
+        typeOf: picker
+        options: ["Tokyo (HND)", "London (LHR)", "Singapore (SIN)"]
+        label: Destination
+        ???
+
+        ??? cabin
+        typeOf: segmented
+        options: ["economy", "business", "first"]
+        label: Cabin Class
+        ???
+
+        ??? passengers
+        typeOf: slider
+        min: 1
+        max: 6
+        label: Passengers (@passengers)
+        ???
+
+        ::: positiveCard if: @cabin == "business"
+        👑 **Business Class**: Lie-flat pod + Lounge access included.
+        :::
+
+        Estimated Total: **{{ passengers * 890 || currency }}**
+
+        [Search Available Flights](action:searchFlights){primary}
+        :::
+        """
+    }
+}

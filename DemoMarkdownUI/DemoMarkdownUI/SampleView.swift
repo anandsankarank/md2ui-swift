@@ -49,6 +49,14 @@ struct SampleView: View {
                     Label("Examples", systemImage: "square.stack.3d.up.fill")
                 }
                 .tag(2)
+
+                AIChatTab(
+                    onAction: showActionToast
+                )
+                .tabItem {
+                    Label("AI Chat", systemImage: "bubble.left.and.sparkles.fill")
+                }
+                .tag(3)
             }
 
             // Action feedback banner HUD
