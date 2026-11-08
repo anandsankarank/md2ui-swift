@@ -30,7 +30,7 @@ public struct MarkdownMedia: Equatable, Hashable, Sendable {
     public var style: String?
 
     public init(
-        id: String = UUID().uuidString,
+        id: String = "",
         kind: MarkdownMediaKind,
         url: String,
         title: String? = nil,
@@ -45,7 +45,7 @@ public struct MarkdownMedia: Equatable, Hashable, Sendable {
         controls: Bool = true,
         style: String? = nil
     ) {
-        self.id = id
+        self.id = id.isEmpty ? "media-\(kind.rawValue)-\(url)" : id
         self.kind = kind
         self.url = url
         self.title = title

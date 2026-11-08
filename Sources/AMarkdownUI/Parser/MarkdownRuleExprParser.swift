@@ -118,7 +118,8 @@ enum MarkdownRuleExprParser {
                 } else if c == "!" {
                     // Unary NOT at predicate-start; binary != is handled inside parsePredicate
                     result.append(.not); pos += 1
-                } else if c.isLetter || c == "_" || c == "$" {
+                } else if c.isLetter || c == "_" || c == "$" || c == "@" {
+                    if c == "@" { pos += 1 }
                     let field = readIdent()
                     skipWS()
                     let lower = field.lowercased()
@@ -209,14 +210,37 @@ enum MarkdownRuleExprParser {
                         if pos < n && chars[pos] == "(" {
                             pos += 1
                             skipWS()
-                            if pos < n && chars[pos] == "\"" {
+                            if pos < n && (chars[pos] == "\"" || chars[pos] == "'") {
                                 pattern = readQuotedString()
                             } else {
-                                target = readIdent()
-                                skipWS()
-                                if pos < n && chars[pos] == "," { pos += 1 }
-                                skipWS()
-                                pattern = readQuotedString()
+                                // Peek ahead to see if there is a comma before closing ')'
+                                var scan = pos
+                                var hasComma = false
+                                var depth = 0
+                                while scan < n {
+                                    if chars[scan] == "(" { depth += 1 }
+                                    else if chars[scan] == ")" {
+                                        if depth == 0 { break }
+                                        depth -= 1
+                                    } else if chars[scan] == "," && depth == 0 {
+                                        hasComma = true
+                                        break
+                                    }
+                                    scan += 1
+                                }
+                                if hasComma {
+                                    target = readIdent()
+                                    skipWS()
+                                    if pos < n && chars[pos] == "," { pos += 1 }
+                                    skipWS()
+                                    if pos < n && (chars[pos] == "\"" || chars[pos] == "'") {
+                                        pattern = readQuotedString()
+                                    } else {
+                                        pattern = readRegexValue()
+                                    }
+                                } else {
+                                    pattern = readRegexValue()
+                                }
                             }
                             skipWS()
                             if pos < n && chars[pos] == ")" { pos += 1 }
@@ -401,19 +425,22 @@ enum MarkdownRuleExprParser {
 
         mutating func parseModuloPredicate(field: String) -> MarkdownRuleExpr {
             pos += 1 // consume '%'
+            skipWS()
             var modStr = ""
-            while pos < n && chars[pos].isNumber { modStr.append(chars[pos]); pos += 1 }
-            let mod = Int(modStr) ?? 2
+            while pos < n && (chars[pos].isNumber || chars[pos] == ".") { modStr.append(chars[pos]); pos += 1 }
+            let mod = Double(modStr) ?? 2.0
+            skipWS()
             guard pos < n else { return .truthy(field) }
             if chars[pos] == "=" {
                 pos += 1
+                if pos < n && chars[pos] == "=" { pos += 1 }
                 skipWS()
-                return .moduloEquals(field: field, mod: mod, value: Int(readValue()) ?? 0)
+                return .moduloEquals(field: field, mod: mod, value: Double(readValue()) ?? 0.0)
             }
             if chars[pos] == "!", pos + 1 < n, chars[pos + 1] == "=" {
                 pos += 2
                 skipWS()
-                return .moduloNotEquals(field: field, mod: mod, value: Int(readValue()) ?? 0)
+                return .moduloNotEquals(field: field, mod: mod, value: Double(readValue()) ?? 0.0)
             }
             return .truthy(field)
         }

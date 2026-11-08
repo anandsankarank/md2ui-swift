@@ -389,7 +389,7 @@ extension MarkdownInterpolation {
 
     private static func formatRelativeTime(_ date: Date, now: Date) -> String {
         let diff = now.timeIntervalSince(date)
-        if diff >= 0 && diff < 15 {
+        if abs(diff) < 15 {
             return "just now"
         }
         let formatter = RelativeDateTimeFormatter()

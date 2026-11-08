@@ -40,6 +40,13 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     selections.merge(initializeSelections(from: branch.blocks, data: data)) { existing, _ in existing }
                 }
+            } else if case .accordion(_, let item) = block {
+                selections.merge(initializeSelections(from: item.defaultView, data: data)) { existing, _ in existing }
+                selections.merge(initializeSelections(from: item.expandedView, data: data)) { existing, _ in existing }
+            } else if case .blockquote(_, let children) = block {
+                selections.merge(initializeSelections(from: children, data: data)) { existing, _ in existing }
+            } else if case .action(_, let children) = block {
+                selections.merge(initializeSelections(from: children, data: data)) { existing, _ in existing }
             }
         }
         return selections
@@ -70,6 +77,13 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     selections.merge(initializeSingleSelection(from: branch.blocks, data: data)) { existing, _ in existing }
                 }
+            } else if case .accordion(_, let item) = block {
+                selections.merge(initializeSingleSelection(from: item.defaultView, data: data)) { existing, _ in existing }
+                selections.merge(initializeSingleSelection(from: item.expandedView, data: data)) { existing, _ in existing }
+            } else if case .blockquote(_, let children) = block {
+                selections.merge(initializeSingleSelection(from: children, data: data)) { existing, _ in existing }
+            } else if case .action(_, let children) = block {
+                selections.merge(initializeSingleSelection(from: children, data: data)) { existing, _ in existing }
             }
         }
         return selections
@@ -102,6 +116,11 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     result.merge(initializeStandardInputs(from: branch.blocks)) { existing, _ in existing }
                 }
+            case .accordion(_, let item):
+                result.merge(initializeStandardInputs(from: item.defaultView)) { existing, _ in existing }
+                result.merge(initializeStandardInputs(from: item.expandedView)) { existing, _ in existing }
+            case .blockquote(_, let children), .action(_, let children):
+                result.merge(initializeStandardInputs(from: children)) { existing, _ in existing }
             default:
                 break
             }
@@ -125,6 +144,59 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     result.append(contentsOf: collectInputs(from: branch.blocks))
                 }
+            case .accordion(_, let item):
+                result.append(contentsOf: collectInputs(from: item.defaultView))
+                result.append(contentsOf: collectInputs(from: item.expandedView))
+            case .blockquote(_, let children), .action(_, let children):
+                result.append(contentsOf: collectInputs(from: children))
+            default:
+                break
+            }
+        }
+        return result
+    }
+
+    /// Collects only inputs in active/visible branches according to RFC §7.2.
+    static func collectActiveInputs(
+        from blocks: [ParsedBlockType],
+        values: [String: MarkdownVariable]
+    ) -> [MarkdownInput] {
+        var result: [MarkdownInput] = []
+        for block in blocks {
+            switch block {
+            case .input(let input, _):
+                result.append(input)
+            case .group(let group, let children):
+                if let ifStr = group.attributes["if"], !ifStr.isEmpty {
+                    if let expr = MarkdownRuleExprParser.parse(ifStr), !expr.evaluate(state: values) {
+                        continue
+                    }
+                }
+                if let unlessStr = group.attributes["unless"], !unlessStr.isEmpty {
+                    if let expr = MarkdownRuleExprParser.parse(unlessStr), expr.evaluate(state: values) {
+                        continue
+                    }
+                }
+                result.append(contentsOf: collectActiveInputs(from: children, values: values))
+            case .conditional(let item):
+                switch item.kind {
+                case .ifElse(let expr):
+                    let activeBlocks = expr.evaluate(state: values) ? item.trueView : item.falseView
+                    result.append(contentsOf: collectActiveInputs(from: activeBlocks, values: values))
+                case .switchCase(let variable):
+                    let cleanVar = variable.hasPrefix("@") ? String(variable.dropFirst()) : variable
+                    let rawVal = values[cleanVar]?.stringValue ?? values[variable]?.stringValue ?? item.branches.first?.caseValue ?? ""
+                    if let matched = item.branches.first(where: { $0.caseValue.lowercased() == rawVal.lowercased() }) {
+                        result.append(contentsOf: collectActiveInputs(from: matched.blocks, values: values))
+                    } else {
+                        result.append(contentsOf: collectActiveInputs(from: item.falseView, values: values))
+                    }
+                }
+            case .accordion(_, let item):
+                result.append(contentsOf: collectActiveInputs(from: item.defaultView, values: values))
+                result.append(contentsOf: collectActiveInputs(from: item.expandedView, values: values))
+            case .blockquote(_, let children), .action(_, let children):
+                result.append(contentsOf: collectActiveInputs(from: children, values: values))
             default:
                 break
             }
@@ -148,6 +220,11 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     result.merge(collectTextInputTypes(from: branch.blocks)) { existing, _ in existing }
                 }
+            case .accordion(_, let item):
+                result.merge(collectTextInputTypes(from: item.defaultView)) { existing, _ in existing }
+                result.merge(collectTextInputTypes(from: item.expandedView)) { existing, _ in existing }
+            case .blockquote(_, let children), .action(_, let children):
+                result.merge(collectTextInputTypes(from: children)) { existing, _ in existing }
             default:
                 break
             }
@@ -169,6 +246,11 @@ enum MarkdownFormValidator {
                 for branch in item.branches {
                     result.merge(computeLastInputInGroup(from: branch.blocks)) { _, new in new }
                 }
+            case .accordion(_, let item):
+                result.merge(computeLastInputInGroup(from: item.defaultView)) { _, new in new }
+                result.merge(computeLastInputInGroup(from: item.expandedView)) { _, new in new }
+            case .blockquote(_, let children), .action(_, let children):
+                result.merge(computeLastInputInGroup(from: children)) { _, new in new }
             default:
                 break
             }
@@ -206,13 +288,17 @@ enum MarkdownFormValidator {
                 effectiveDocRules = parser.parsedRules
             }
         }
-        let allInputs = collectInputs(from: activeBlocks)
+        let allKnownInputs = collectInputs(from: activeBlocks)
+        let activeInputs = collectActiveInputs(from: activeBlocks, values: values)
+        let activeIds = Set(activeInputs.flatMap { [$0.id, $0.inputId] })
+        let inactiveIds = Set(allKnownInputs.flatMap { [$0.id, $0.inputId] }).subtracting(activeIds)
+
         let targetInputs: [MarkdownInput]
         if variables.isEmpty {
-            targetInputs = allInputs
+            targetInputs = activeInputs
         } else {
             let varSet = Set(variables)
-            targetInputs = allInputs.filter { varSet.contains($0.id) || varSet.contains($0.inputId) }
+            targetInputs = activeInputs.filter { varSet.contains($0.id) || varSet.contains($0.inputId) }
         }
 
         var errors: [String: String] = [:]
@@ -244,6 +330,7 @@ enum MarkdownFormValidator {
 
         for (field, rules) in effectiveDocRules {
             guard errors[field] == nil else { continue }
+            if inactiveIds.contains(field) { continue }
             if !variables.isEmpty && !variables.contains(field) { continue }
             for rule in rules {
                 if rule.failsIf.evaluate(state: values) {
@@ -252,6 +339,22 @@ enum MarkdownFormValidator {
                 }
             }
         }
+
+        var activeTextTypes: [String: TextConfig.ValueType] = [:]
+        for input in targetInputs {
+            if case .text(let cfg) = input.typeOf,
+               case .text(let vt, _, _) = cfg.widget,
+               vt != .string {
+                activeTextTypes[input.inputId] = vt
+            }
+        }
+        let typeErrors = validateTypes(
+            variables: variables,
+            values: values,
+            textInputTypes: activeTextTypes,
+            existingErrors: errors
+        )
+        errors.merge(typeErrors) { existing, _ in existing }
 
         return errors
     }
@@ -263,7 +366,7 @@ enum MarkdownFormValidator {
         existingErrors: [String: String]
     ) -> [String: String] {
         let phonePattern = #"^\+?[\d\s\-\.\(\)]{7,20}$"#
-        let emailPattern = #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#
+        let emailPattern = #"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#
         var errors: [String: String] = [:]
         let fields = variables.isEmpty ? Array(textInputTypes.keys) : variables
         for field in fields {
@@ -274,12 +377,12 @@ enum MarkdownFormValidator {
             case .phone:
                 if (try? NSRegularExpression(pattern: phonePattern))
                     .flatMap({ $0.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) }) == nil {
-                    errors[field] = "Enter a valid phone number."
+                    errors[field] = "Please enter a valid phone number"
                 }
             case .email:
                 if (try? NSRegularExpression(pattern: emailPattern))
                     .flatMap({ $0.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) }) == nil {
-                    errors[field] = "Enter a valid email address."
+                    errors[field] = "Please enter a valid email address"
                 }
             default:
                 break

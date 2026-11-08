@@ -30,8 +30,8 @@ public struct MarkdownChartPoint: Identifiable, Sendable, Equatable, Hashable {
     public let y: Double
     public let total: Double
 
-    public init(id: String = UUID().uuidString, x: String, y: Double, total: Double = 100.0) {
-        self.id = id
+    public init(id: String = "", x: String, y: Double, total: Double = 100.0) {
+        self.id = id.isEmpty ? "point-\(x)-\(y)-\(total)" : id
         self.x = x
         self.y = y
         self.total = total
@@ -43,8 +43,8 @@ public struct MarkdownChartSeries: Identifiable, Sendable, Equatable, Hashable {
     public let name: String
     public let points: [MarkdownChartPoint]
 
-    public init(id: String = UUID().uuidString, name: String, points: [MarkdownChartPoint]) {
-        self.id = id
+    public init(id: String = "", name: String, points: [MarkdownChartPoint]) {
+        self.id = id.isEmpty ? "series-\(name)" : id
         self.name = name
         self.points = points
     }
@@ -64,7 +64,7 @@ public struct MarkdownChartData: Identifiable, Sendable, Equatable, Hashable {
     public let isInteractive: Bool
 
     public init(
-        id: String = UUID().uuidString,
+        id: String = "",
         type: MarkdownChartType = .bar,
         colorMode: MarkdownChartColorMode = .standard,
         xLabel: String = "",
@@ -76,7 +76,7 @@ public struct MarkdownChartData: Identifiable, Sendable, Equatable, Hashable {
         triggers: [String] = [],
         isInteractive: Bool = false
     ) {
-        self.id = id
+        self.id = id.isEmpty ? "chart-\(type.rawValue)-\(xLabel)" : id
         self.type = type
         self.colorMode = colorMode
         self.xLabel = xLabel

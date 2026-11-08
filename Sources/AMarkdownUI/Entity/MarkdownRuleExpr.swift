@@ -50,9 +50,9 @@ public indirect enum MarkdownRuleExpr: Sendable, Equatable, Hashable {
     case countLTE(field: String, value: Int)
     case countGTE(field: String, value: Int)
 
-    // Modulo comparisons — used for loop index patterns: _index%2=0, _index%3!=0, etc.
-    case moduloEquals(field: String, mod: Int, value: Int)
-    case moduloNotEquals(field: String, mod: Int, value: Int)
+    // Modulo comparisons — used for loop index patterns and decimal step divisibility: _index%2=0, qty%0.5!=0, etc.
+    case moduloEquals(field: String, mod: Double, value: Double)
+    case moduloNotEquals(field: String, mod: Double, value: Double)
 
     public enum ComparisonOp: String, Sendable, Equatable, Hashable {
         case lt = "<"
@@ -68,8 +68,18 @@ public indirect enum MarkdownRuleExpr: Sendable, Equatable, Hashable {
 }
 
 extension MarkdownRuleExpr {
+    public static func isSafeRegexPattern(_ pattern: String) -> Bool {
+        guard !pattern.isEmpty, pattern.count <= 512 else { return false }
+        if let redosDetector = try? NSRegularExpression(pattern: #"(\([^)]*[+*][^)]*\))[+*?]"#),
+           redosDetector.firstMatch(in: pattern, range: NSRange(pattern.startIndex..., in: pattern)) != nil {
+            return false
+        }
+        return true
+    }
+
     private func resolveField(_ field: String, in state: [String: MarkdownVariable]) -> MarkdownVariable? {
-        if let v = state[field] {
+        let cleanField = field.hasPrefix("@") ? String(field.dropFirst()) : field
+        if let v = state[cleanField] ?? state[field] {
             if case .string(let s) = v, MarkdownArithmeticEvaluator.hasArithmeticOperators(s) {
                 if let num = MarkdownArithmeticEvaluator.evaluate(s, state: state) {
                     return .number(num)
@@ -77,11 +87,11 @@ extension MarkdownRuleExpr {
             }
             return v
         }
-        if field.contains("[") && field.contains("]") {
-            return MarkdownArrayActionEngine.resolvePath(key: field, state: state)
+        if cleanField.contains("[") && cleanField.contains("]") {
+            return MarkdownArrayActionEngine.resolvePath(key: cleanField, state: state)
         }
-        if MarkdownArithmeticEvaluator.hasArithmeticOperators(field) {
-            if let num = MarkdownArithmeticEvaluator.evaluate(field, state: state) {
+        if MarkdownArithmeticEvaluator.hasArithmeticOperators(cleanField) {
+            if let num = MarkdownArithmeticEvaluator.evaluate(cleanField, state: state) {
                 return .number(num)
             }
         }
@@ -166,13 +176,15 @@ extension MarkdownRuleExpr {
             }
 
         case .regexMatch(let field, let pattern):
-            guard case .string(let s) = resolveField(field, in: state),
+            guard Self.isSafeRegexPattern(pattern),
+                  case .string(let s) = resolveField(field, in: state),
                   let regex = try? NSRegularExpression(pattern: pattern) else { return false }
             return regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
 
         case .regexNotMatch(let field, let pattern):
             // Nil or empty: let a `required` rule own that case — format rules shouldn't fire.
-            guard case .string(let s) = resolveField(field, in: state), !s.isEmpty else { return false }
+            guard Self.isSafeRegexPattern(pattern),
+                  case .string(let s) = resolveField(field, in: state), !s.isEmpty else { return false }
             guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
             return regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) == nil
 
@@ -198,11 +210,13 @@ extension MarkdownRuleExpr {
 
         case .moduloEquals(let field, let mod, let value):
             guard mod != 0, let n = numericValue(resolveField(field, in: state)) else { return false }
-            return Int(n) % mod == value
+            let rem = n.truncatingRemainder(dividingBy: mod)
+            return abs(rem - value) < 1e-9
         case .moduloNotEquals(let field, let mod, let value):
             guard mod != 0 else { return false }
             guard let n = numericValue(resolveField(field, in: state)) else { return true }
-            return Int(n) % mod != value
+            let rem = n.truncatingRemainder(dividingBy: mod)
+            return abs(rem - value) >= 1e-9
 
         case .lengthCompare(let lField, let op, let rField):
             let lLen = itemLength(resolveField(lField, in: state))

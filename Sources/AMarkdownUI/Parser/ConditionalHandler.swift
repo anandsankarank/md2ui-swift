@@ -47,10 +47,14 @@ private struct ActiveConditional {
 final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler, MarkdownResettableHandler {
     unowned let parser: any MarkdownParserContext
     private var condStack: [ActiveConditional] = []
+    private var nextCondId: Int = 0
 
     init(parser: any MarkdownParserContext) { self.parser = parser }
 
-    func reset() { condStack = [] }
+    func reset() {
+        condStack = []
+        nextCondId = 0
+    }
 
     func finalize() {
         while !condStack.isEmpty {
@@ -77,7 +81,8 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
 
     private func handleOpen(exprString: String) -> Bool {
         parser.closeImplicitBlocks()
-        let id = UUID().uuidString
+        nextCondId += 1
+        let id = "cond-\(nextCondId)"
         let isSwitch = exprString.lowercased().hasPrefix("switch ")
         parser.emitStart(.conditional(id: id, exprString: exprString))
 

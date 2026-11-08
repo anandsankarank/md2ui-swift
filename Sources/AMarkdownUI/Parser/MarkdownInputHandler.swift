@@ -354,7 +354,13 @@ final class MarkdownInputHandler: MarkdownLineHandler, MarkdownFinalizableHandle
         let last = stack.count - 1
         if lower.hasPrefix("typeof:") {
             let v = String(trimmed.dropFirst(7)).trimmingCharacters(in: .whitespaces).lowercased()
-            stack[last].typeOf = v
+            let inferred = Self.inferWidget(from: v)
+            if inferred == "text" && v != "text" {
+                stack[last].valueType = v
+                stack[last].typeOf = "text"
+            } else {
+                stack[last].typeOf = v
+            }
             stack[last].attributes["typeof"] = v
         } else if lower.hasPrefix("input:") {
             let v = String(trimmed.dropFirst(6)).trimmingCharacters(in: .whitespaces).lowercased()

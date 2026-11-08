@@ -28,6 +28,7 @@ struct MGroupFrame {
 final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, MarkdownResettableHandler {
     unowned let parser: any MarkdownParserContext
     private var groupStack: [MGroupFrame] = []
+    private var nextConditionalId: Int = 0
 
     private static var knownArchetypes: Set<String> {
         MarkdownGroup.Style.knownArchetypes
@@ -40,18 +41,26 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             return nil
         }()
         guard let sep = separator else { return nil }
-        let parts = token.split(separator: sep, maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
-        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
-        let stylePart = parts[0]
-        let layoutPart = parts[1]
+        let parts = token.split(separator: sep).map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard parts.count >= 2 else { return nil }
         let validLayouts: Set<String> = ["row", "column", "grid", "auto", "flow", "carousel", "skeleton"]
-        guard validLayouts.contains(layoutPart.lowercased()) else { return nil }
-        return (style: stylePart, layout: layoutPart)
+        func isLayoutToken(_ s: String) -> Bool {
+            let lower = s.lowercased()
+            return validLayouts.contains(lower) || (lower.hasPrefix("grid(") && lower.hasSuffix(")"))
+        }
+        guard let layoutIdx = parts.lastIndex(where: { isLayoutToken($0) }) else { return nil }
+        let layoutPart = parts[layoutIdx]
+        let styleParts = parts.enumerated().compactMap { idx, val in idx == layoutIdx ? nil : val }
+        guard let primaryStyle = styleParts.first, !primaryStyle.isEmpty else { return nil }
+        return (style: primaryStyle, layout: layoutPart)
     }
 
     init(parser: any MarkdownParserContext) { self.parser = parser }
 
-    func reset() { groupStack = [] }
+    func reset() {
+        groupStack = []
+        nextConditionalId = 0
+    }
 
     func finalize() {
         while !groupStack.isEmpty {
@@ -136,26 +145,42 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
 
         var tokenIdx = 0
 
+        func applyCompound(_ compound: (style: String, layout: String)) {
+            rawStyle = compound.style
+            initialStyle = .style(for: compound.style, attributes: [:])
+            styleIdentifier = MarkdownStyleIdentifier(compound.style)
+            attributes["style"] = compound.style
+            let lowerLayout = compound.layout.lowercased()
+            if lowerLayout.hasPrefix("grid(") && compound.layout.hasSuffix(")") {
+                let cols = String(compound.layout.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+                attributes["layout"] = "grid"
+                if !cols.isEmpty { attributes["columns"] = cols }
+            } else {
+                attributes["layout"] = compound.layout
+            }
+        }
+
         // 1. First token: Archetype or {style}
         let firstToken = tokens[0]
         let baseFirstToken = firstToken.hasSuffix(":") ? String(firstToken.dropLast()) : firstToken
         let firstLower = baseFirstToken.lowercased()
 
         if let compound = Self.resolveCompoundArchetype(baseFirstToken) {
-            rawStyle = compound.style
-            initialStyle = .style(for: compound.style, attributes: [:])
-            styleIdentifier = MarkdownStyleIdentifier(compound.style)
-            attributes["style"] = compound.style
-            attributes["layout"] = compound.layout
+            applyCompound(compound)
             tokenIdx += 1
-        } else if tokens.count > 2 && (tokens[1] == "+" || tokens[1] == ","),
-                  let compound = Self.resolveCompoundArchetype("\(baseFirstToken)+\(tokens[2])") {
-            rawStyle = compound.style
-            initialStyle = .style(for: compound.style, attributes: [:])
-            styleIdentifier = MarkdownStyleIdentifier(compound.style)
-            attributes["style"] = compound.style
-            attributes["layout"] = compound.layout
-            tokenIdx += 3
+        } else if tokens.count > 2 && (tokens[1] == "+" || tokens[1] == ",") {
+            var combined = baseFirstToken
+            var step = 1
+            while step + 1 < tokens.count && (tokens[step] == "+" || tokens[step] == ",") {
+                combined += "+\(tokens[step + 1])"
+                step += 2
+            }
+            if let compound = Self.resolveCompoundArchetype(combined) {
+                applyCompound(compound)
+                tokenIdx += step
+            } else {
+                return nil
+            }
         } else if baseFirstToken.hasPrefix("{") && baseFirstToken.hasSuffix("}") && baseFirstToken.count >= 2 {
             let inside = String(baseFirstToken.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
             rawStyle = inside
@@ -213,46 +238,80 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
             let token = tokens[tokenIdx]
             let lower = token.lowercased()
 
-            if lower == "if:" {
-                // "if: expr" with the expression as its own space-separated token, rather
-                // than glued directly to the colon (e.g. "if:expr").
+            if lower == "if:" || lower == "(if:" {
+                let hadLeadingParen = lower.hasPrefix("(")
                 tokenIdx += 1
                 if tokenIdx < tokens.count {
-                    let expr = cleanQuotes(tokens[tokenIdx])
-                    if !expr.isEmpty {
-                        conditionalId = UUID().uuidString
-                        conditionalExpr = expr
-                        attributes["if"] = expr
+                    var rawExpr = tokens[tokenIdx]
+                    tokenIdx += 1
+                    while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                        rawExpr += " " + tokens[tokenIdx]
                         tokenIdx += 1
                     }
+                    if hadLeadingParen && rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                    let expr = cleanQuotes(rawExpr)
+                    if !expr.isEmpty {
+                        conditionalId = "group-cond-single-\(expr)"
+                        conditionalExpr = expr
+                        attributes["if"] = expr
+                    }
                 }
-            } else if lower.hasPrefix("if:") {
-                let expr = cleanQuotes(String(token.dropFirst(3)))
+            } else if lower.hasPrefix("if:") || lower.hasPrefix("(if:") {
+                let hadLeadingParen = lower.hasPrefix("(")
+                var rawExpr = String(token.dropFirst(hadLeadingParen ? 4 : 3))
+                tokenIdx += 1
+                while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                    rawExpr += " " + tokens[tokenIdx]
+                    tokenIdx += 1
+                }
+                if hadLeadingParen && rawExpr.hasSuffix(")") {
+                    rawExpr = String(rawExpr.dropLast())
+                }
+                let expr = cleanQuotes(rawExpr)
                 if !expr.isEmpty {
-                    conditionalId = UUID().uuidString
+                    conditionalId = "group-cond-single-\(expr)"
                     conditionalExpr = expr
                     attributes["if"] = expr
                 }
-                tokenIdx += 1
-            } else if lower == "unless:" {
+            } else if lower == "unless:" || lower == "(unless:" {
+                let hadLeadingParen = lower.hasPrefix("(")
                 tokenIdx += 1
                 if tokenIdx < tokens.count {
-                    let expr = cleanQuotes(tokens[tokenIdx])
-                    if !expr.isEmpty {
-                        conditionalId = UUID().uuidString
-                        conditionalExpr = "!(\(expr))"
-                        attributes["unless"] = expr
+                    var rawExpr = tokens[tokenIdx]
+                    tokenIdx += 1
+                    while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                        rawExpr += " " + tokens[tokenIdx]
                         tokenIdx += 1
                     }
+                    if hadLeadingParen && rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                    let expr = cleanQuotes(rawExpr)
+                    if !expr.isEmpty {
+                        conditionalId = "group-cond-single-unless-\(expr)"
+                        conditionalExpr = "!(\(expr))"
+                        attributes["unless"] = expr
+                    }
                 }
-            } else if lower.hasPrefix("unless:") {
-                let expr = cleanQuotes(String(token.dropFirst(7)))
+            } else if lower.hasPrefix("unless:") || lower.hasPrefix("(unless:") {
+                let hadLeadingParen = lower.hasPrefix("(")
+                var rawExpr = String(token.dropFirst(hadLeadingParen ? 8 : 7))
+                tokenIdx += 1
+                while hadLeadingParen && !rawExpr.hasSuffix(")") && tokenIdx < tokens.count {
+                    rawExpr += " " + tokens[tokenIdx]
+                    tokenIdx += 1
+                }
+                if hadLeadingParen && rawExpr.hasSuffix(")") {
+                    rawExpr = String(rawExpr.dropLast())
+                }
+                let expr = cleanQuotes(rawExpr)
                 if !expr.isEmpty {
-                    conditionalId = UUID().uuidString
+                    conditionalId = "group-cond-single-unless-\(expr)"
                     conditionalExpr = "!(\(expr))"
                     attributes["unless"] = expr
                 }
-                tokenIdx += 1
             } else if lower.hasPrefix("id:") {
                 id = cleanQuotes(String(token.dropFirst(3)))
                 tokenIdx += 1
@@ -335,20 +394,21 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 attributes["style"] = sName
                 tokenIdx += 1
             } else if let compound = Self.resolveCompoundArchetype(token), rawStyle.isEmpty {
-                rawStyle = compound.style
-                initialStyle = .style(for: compound.style, attributes: [:])
-                styleIdentifier = MarkdownStyleIdentifier(compound.style)
-                attributes["style"] = compound.style
-                attributes["layout"] = compound.layout
+                applyCompound(compound)
                 tokenIdx += 1
-            } else if tokenIdx + 2 < tokens.count && (tokens[tokenIdx + 1] == "+" || tokens[tokenIdx + 1] == ","),
-                      let compound = Self.resolveCompoundArchetype("\(token)+\(tokens[tokenIdx + 2])"), rawStyle.isEmpty {
-                rawStyle = compound.style
-                initialStyle = .style(for: compound.style, attributes: [:])
-                styleIdentifier = MarkdownStyleIdentifier(compound.style)
-                attributes["style"] = compound.style
-                attributes["layout"] = compound.layout
-                tokenIdx += 3
+            } else if tokenIdx + 2 < tokens.count && (tokens[tokenIdx + 1] == "+" || tokens[tokenIdx + 1] == ","), rawStyle.isEmpty {
+                var combined = token
+                var step = 1
+                while tokenIdx + step + 1 < tokens.count && (tokens[tokenIdx + step] == "+" || tokens[tokenIdx + step] == ",") {
+                    combined += "+\(tokens[tokenIdx + step + 1])"
+                    step += 2
+                }
+                if let compound = Self.resolveCompoundArchetype(combined) {
+                    applyCompound(compound)
+                    tokenIdx += step
+                } else {
+                    break
+                }
             } else if knownArchetypes.contains(lower) && rawStyle.isEmpty {
                 rawStyle = token
                 initialStyle = .style(for: token, attributes: [:])
@@ -492,6 +552,21 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         var conditionalId: String? = nil
         var conditionalExpr: String? = nil
 
+        func applyCompound(_ compound: (style: String, layout: String)) {
+            rawStyle = compound.style
+            initialStyle = .style(for: compound.style, attributes: [:])
+            styleIdentifier = MarkdownStyleIdentifier(compound.style)
+            attributes["style"] = compound.style
+            let lowerLayout = compound.layout.lowercased()
+            if lowerLayout.hasPrefix("grid(") && compound.layout.hasSuffix(")") {
+                let cols = String(compound.layout.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+                attributes["layout"] = "grid"
+                if !cols.isEmpty { attributes["columns"] = cols }
+            } else {
+                attributes["layout"] = compound.layout
+            }
+        }
+
         if !remainder.isEmpty {
             let tokens = parseTokens(from: remainder)
             var i = 0
@@ -500,47 +575,86 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                 let token = tokens[i]
                 let lower = token.lowercased()
 
-                // 1. Condition: if="..." or if:... (or "if:"/"if=" as its own token, with the
-                //    expression split off as a separate space-separated token, e.g. "if: expr")
-                if lower == "if:" {
+                // 1. Condition: if="..." or if:... or (if: ...)
+                if lower == "if:" || lower == "(if:" {
+                    let hadLeadingParen = lower.hasPrefix("(")
                     i += 1
                     if i < tokens.count {
-                        let expr = cleanQuotes(tokens[i])
-                        if !expr.isEmpty {
-                            conditionalId = UUID().uuidString
-                            conditionalExpr = expr
-                            attributes["if"] = expr
+                        var rawExpr = tokens[i]
+                        i += 1
+                        while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
+                            rawExpr += " " + tokens[i]
                             i += 1
                         }
+                        if hadLeadingParen && rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                        let expr = cleanQuotes(rawExpr)
+                        if !expr.isEmpty {
+                            nextConditionalId += 1
+                            conditionalId = "group-cond-\(nextConditionalId)"
+                            conditionalExpr = expr
+                            attributes["if"] = expr
+                        }
                     }
-                } else if lower.hasPrefix("if:") {
-                    let expr = cleanQuotes(String(token.dropFirst(3)))
+                } else if lower.hasPrefix("if:") || lower.hasPrefix("(if:") {
+                    let hadLeadingParen = lower.hasPrefix("(")
+                    var rawExpr = String(token.dropFirst(hadLeadingParen ? 4 : 3))
+                    i += 1
+                    while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
+                        rawExpr += " " + tokens[i]
+                        i += 1
+                    }
+                    if hadLeadingParen && rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                    let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
-                        conditionalId = UUID().uuidString
+                        nextConditionalId += 1
+                        conditionalId = "group-cond-\(nextConditionalId)"
                         conditionalExpr = expr
                         attributes["if"] = expr
                     }
-                    i += 1
-                // 2. Condition: unless:... (with space-separated fallback)
-                } else if lower == "unless:" {
+                // 2. Condition: unless:... or (unless: ...)
+                } else if lower == "unless:" || lower == "(unless:" {
+                    let hadLeadingParen = lower.hasPrefix("(")
                     i += 1
                     if i < tokens.count {
-                        let expr = cleanQuotes(tokens[i])
-                        if !expr.isEmpty {
-                            conditionalId = UUID().uuidString
-                            conditionalExpr = "!(\(expr))"
-                            attributes["unless"] = expr
+                        var rawExpr = tokens[i]
+                        i += 1
+                        while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
+                            rawExpr += " " + tokens[i]
                             i += 1
                         }
+                        if hadLeadingParen && rawExpr.hasSuffix(")") {
+                            rawExpr = String(rawExpr.dropLast())
+                        }
+                        let expr = cleanQuotes(rawExpr)
+                        if !expr.isEmpty {
+                            nextConditionalId += 1
+                            conditionalId = "group-cond-\(nextConditionalId)"
+                            conditionalExpr = "!(\(expr))"
+                            attributes["unless"] = expr
+                        }
                     }
-                } else if lower.hasPrefix("unless:") {
-                    let expr = cleanQuotes(String(token.dropFirst(7)))
+                } else if lower.hasPrefix("unless:") || lower.hasPrefix("(unless:") {
+                    let hadLeadingParen = lower.hasPrefix("(")
+                    var rawExpr = String(token.dropFirst(hadLeadingParen ? 8 : 7))
+                    i += 1
+                    while hadLeadingParen && !rawExpr.hasSuffix(")") && i < tokens.count {
+                        rawExpr += " " + tokens[i]
+                        i += 1
+                    }
+                    if hadLeadingParen && rawExpr.hasSuffix(")") {
+                        rawExpr = String(rawExpr.dropLast())
+                    }
+                    let expr = cleanQuotes(rawExpr)
                     if !expr.isEmpty {
-                        conditionalId = UUID().uuidString
+                        nextConditionalId += 1
+                        conditionalId = "group-cond-\(nextConditionalId)"
                         conditionalExpr = "!(\(expr))"
                         attributes["unless"] = expr
                     }
-                    i += 1
                 // 4. Columns / Min cell width: columns: N, grid(N), min-cell-width: N, min-width: N
                 } else if lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
                     let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
@@ -659,20 +773,24 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     i += 1
                 // 8. Compound archetypes (card+row, neutralCard+row, etc.) or known archetypes (card, row, auto, etc.)
                 } else if let compound = Self.resolveCompoundArchetype(token) {
-                    rawStyle = compound.style
-                    initialStyle = .style(for: compound.style, attributes: [:])
-                    styleIdentifier = MarkdownStyleIdentifier(compound.style)
-                    attributes["style"] = compound.style
-                    attributes["layout"] = compound.layout
+                    applyCompound(compound)
                     i += 1
-                } else if i + 2 < tokens.count && (tokens[i + 1] == "+" || tokens[i + 1] == ","),
-                          let compound = Self.resolveCompoundArchetype("\(tokens[i])+\(tokens[i + 2])") {
-                    rawStyle = compound.style
-                    initialStyle = .style(for: compound.style, attributes: [:])
-                    styleIdentifier = MarkdownStyleIdentifier(compound.style)
-                    attributes["style"] = compound.style
-                    attributes["layout"] = compound.layout
-                    i += 3
+                } else if i + 2 < tokens.count && (tokens[i + 1] == "+" || tokens[i + 1] == ",") {
+                    var combined = tokens[i]
+                    var step = 1
+                    while i + step + 1 < tokens.count && (tokens[i + step] == "+" || tokens[i + step] == ",") {
+                        combined += "+\(tokens[i + step + 1])"
+                        step += 2
+                    }
+                    if let compound = Self.resolveCompoundArchetype(combined) {
+                        applyCompound(compound)
+                        i += step
+                    } else if id.isEmpty {
+                        id = token
+                        i += 1
+                    } else {
+                        i += 1
+                    }
                 } else if Self.knownArchetypes.contains(lower) {
                     rawStyle = token
                     initialStyle = .style(for: token, attributes: [:])
@@ -713,7 +831,8 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         if trimmed.lowercased().hasPrefix("if:") {
             let expr = cleanQuotes(String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces))
             if !expr.isEmpty {
-                groupStack[groupStack.count - 1].conditionalId = UUID().uuidString
+                nextConditionalId += 1
+                groupStack[groupStack.count - 1].conditionalId = "group-cond-\(nextConditionalId)"
                 groupStack[groupStack.count - 1].conditionalExpr = expr
                 groupStack[groupStack.count - 1].attributes["if"] = expr
             }
@@ -722,7 +841,8 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
         if trimmed.lowercased().hasPrefix("unless:") {
             let expr = cleanQuotes(String(trimmed.dropFirst(7)).trimmingCharacters(in: .whitespaces))
             if !expr.isEmpty {
-                groupStack[groupStack.count - 1].conditionalId = UUID().uuidString
+                nextConditionalId += 1
+                groupStack[groupStack.count - 1].conditionalId = "group-cond-\(nextConditionalId)"
                 groupStack[groupStack.count - 1].conditionalExpr = "!(\(expr))"
                 groupStack[groupStack.count - 1].attributes["unless"] = expr
             }
