@@ -20,7 +20,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
     var defaultModel: String {
         switch self {
         case .simulated: return "amdui-sim-v1"
-        case .gemini: return "gemini-2.5-flash"
+        case .gemini: return "gemini-3.8-flash"
         case .claude: return "claude-sonnet-4-20250514"
         case .openai: return "gpt-4o-mini"
         case .ollama: return "llama3.2"
@@ -681,7 +681,7 @@ struct AIChatTab: View {
         onPartial: @MainActor (String) -> Void
     ) async throws -> String {
         let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
-        let candidateModels = model == "gemini-2.5-flash" ? [model] : [model, "gemini-2.5-flash"]
+        let candidateModels = model == "gemini-3.8-flash" ? [model] : [model, "gemini-3.8-flash"]
 
         var lastError: Error?
 
