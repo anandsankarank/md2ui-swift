@@ -123,7 +123,7 @@ struct AIChatTab: View {
        - Loops: ~~~ items as item ... {{ item.name }} ... ~~~
     6. ACTIONS:
        - Local state mutation: [+ Passenger](action:set:passengers={{passengers+1}}){secondary}
-       - Submit / Agent turn trigger: [Confirm Booking](action:submit){primary}
+       - Submit / Agent turn trigger: ALWAYS use [Button Label](action:submit){primary} or [Button Label](action:submit:actionName){primary} for primary CTA buttons that submit forms, answer questions, or continue the workflow (e.g. [Continue](action:submit){primary}). NEVER use action:set: to submit user information to the agent.
 
     When the user clicks a submit/named action button, you will receive:
     [USER_UI_ACTION] {"action":"...","state":{...}}
@@ -675,22 +675,20 @@ struct AIChatTab: View {
         for (k, v) in currentState {
             stateDict[k] = v.displayValue
         }
-
-        switch event {
-        case .submit(let id, let values):
-            for (k, v) in values {
-                stateDict[k] = v.displayValue
-            }
-            onAction("Dispatched Form Submit [\(id)] to LLM Agent")
-            await sendTurn(userText: "", actionPayload: (action: id.isEmpty ? "submit" : id, state: stateDict))
-
-        case .event(let name, _):
-            onAction("Dispatched Action [\(name)] to LLM Agent")
-            await sendTurn(userText: "", actionPayload: (action: name, state: stateDict))
-
-        default:
-            break
+        for (k, v) in event.values {
+            stateDict[k] = v.displayValue
         }
+
+        let actionName: String
+        switch event {
+        case .submit(let id, _):
+            actionName = id.isEmpty ? "submit" : id
+        case .event(let name, _):
+            actionName = name.isEmpty ? "continue" : name
+        }
+
+        onAction("Dispatched Action [\(actionName)] to LLM Agent")
+        await sendTurn(userText: "", actionPayload: (action: actionName, state: stateDict))
     }
 
     @MainActor
@@ -982,6 +980,35 @@ struct AIChatTab: View {
                 :::
                 """
             }
+            if st["dob"] != nil || st["place_of_birth"] != nil || act == "continue" || act == "submit" {
+                let dob = st["dob"] ?? "1995-08-15"
+                let place = st["place_of_birth"] ?? (st["place"] ?? "Chennai, India")
+                return """
+                # 🔮 Astrological Reading
+
+                ::: positiveCard
+                ### 🌟 Natal Chart Calculated
+                - **Date of Birth**: \(dob)
+                - **Place of Birth**: \(place)
+                - **Sun Sign**: **Leo ♌** (The Sovereign · Fire Element)
+                - **Rising / Ascendant**: **Scorpio ♏**
+                - **Moon Sign**: **Aries ♈**
+                :::
+
+                ::: card
+                ### 🪐 Cosmic Insights & Houses
+                | Planetary Body | House Position | Influence |
+                |---|---|---|
+                | Sun | 10th House (Career) | Natural authority, visionary leadership |
+                | Jupiter | 9th House (Wisdom) | Exceptional fortune in cross-border learning |
+                | Saturn | 6th House (Daily Work) | Relentless dedication to mastery and discipline |
+                :::
+
+                ::: auto
+                [✨ Generate Daily Horoscope](action:horoscope){secondary} [🪐 View Planetary Transits](action:transits){primary}
+                :::
+                """
+            }
             let summary = st.sorted(by: { $0.key < $1.key }).map { "- **\($0.key)**: `\($0.value)`" }.joined(separator: "\n")
             return """
             ::: positiveCard
@@ -992,6 +1019,34 @@ struct AIChatTab: View {
         }
 
         let lower = userText.lowercased()
+        if lower.contains("dob") || lower.contains("birth") || lower.contains("astrolog") {
+            return """
+            @dob("1995-08-15")
+            @place_of_birth("Chennai, India")
+
+            # Personal Details
+            Please enter your birth information below to generate your astrological natal chart.
+
+            ::: card
+            ### Birth Information
+
+            Place of Birth
+            ??? place_of_birth
+            typeOf: text
+            label: Place of Birth
+            placeholder: e.g. Chennai, India
+            ???
+
+            Date of Birth
+            ??? dob
+            typeOf: date
+            label: Date of Birth
+            ???
+
+            [Continue](action:submit){primary}
+            :::
+            """
+        }
         if lower.contains("store") || lower.contains("product") {
             return """
             @selectedProduct("Pro Wireless Headphones")

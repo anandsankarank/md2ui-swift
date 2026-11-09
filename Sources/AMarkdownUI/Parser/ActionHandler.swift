@@ -225,9 +225,17 @@ final class ActionHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Mark
 
         let lower = trimmed.lowercased()
 
-        // 1. Submit
-        if lower == "submit" {
+        // 1. Submit & Primary Continuation
+        if lower == "submit" || lower == "#submit" || lower == "#" {
             return .submit(formId: "", variables: [])
+        }
+        if lower == "continue" || lower == "#continue" || lower == "next" {
+            return .submit(formId: lower, variables: [])
+        }
+        if lower.hasPrefix("continue(") && lower.hasSuffix(")") {
+            let inside = String(trimmed.dropFirst(9).dropLast())
+            let vars = inside.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return .submit(formId: "continue", variables: vars)
         }
         if lower.hasPrefix("submit(") && lower.hasSuffix(")") {
             let inside = String(trimmed.dropFirst(7).dropLast())

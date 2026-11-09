@@ -331,6 +331,8 @@ enum MarkdownFormValidator {
         for (field, rules) in effectiveDocRules {
             guard errors[field] == nil else { continue }
             if inactiveIds.contains(field) { continue }
+            // If the document has active rendered inputs, only validate rules for fields that are actually rendered/active
+            if !activeIds.isEmpty && !activeIds.contains(field) { continue }
             if !variables.isEmpty && !variables.contains(field) { continue }
             for rule in rules {
                 if rule.failsIf.evaluate(state: values) {

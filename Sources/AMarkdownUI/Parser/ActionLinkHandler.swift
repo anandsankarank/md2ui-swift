@@ -317,6 +317,15 @@ struct ActionLinkHandler: MarkdownLineHandler {
                lower.hasPrefix("delete:") ||
                lower.hasPrefix("submit:") ||
                lower == "submit" ||
+               lower.hasPrefix("submit(") ||
+               lower.hasPrefix("submit/") ||
+               lower == "continue" ||
+               lower.hasPrefix("continue(") ||
+               lower.hasPrefix("continue/") ||
+               lower == "next" ||
+               lower == "#" ||
+               lower == "#submit" ||
+               lower == "#continue" ||
                lower.hasPrefix(">>>")
     }
 

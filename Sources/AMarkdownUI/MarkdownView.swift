@@ -497,6 +497,14 @@ public struct MarkdownView: View {
             } else {
                 assignSingle(key, value)
             }
+            let lowerK = key.lowercased()
+            if lowerK == "submit" || lowerK == "continue" || lowerK == "next" || lowerK == "step" || lowerK == "submitted" {
+                if let withStateHandler = actionHandlerWithState ?? effectiveActionHandler.map({ h in
+                    { event, _ in await h(event) }
+                }) {
+                    _ = await withStateHandler(.event(name: "\(key)=\(value)", values), setData)
+                }
+            }
         case .toggleState(let key):
             withAnimation(.easeInOut(duration: 0.2)) {
                 if MarkdownArrayActionEngine.updatePath(key: key, value: nil, toggle: true, state: &values) {
