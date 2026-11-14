@@ -53,36 +53,34 @@ public struct AdaptiveDataView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // Header row / primary identifier
                     if let firstCol = row.first, let firstHeader = data.headers.first {
-                        HStack {
-                            Text(firstCol)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.primary)
-                            Spacer()
-                            Text(firstHeader)
-                                .font(.system(size: 11, weight: .medium))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(firstHeader.uppercased())
+                                .font(.system(size: 11, weight: .bold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Color.accentColor.opacity(0.12))
                                 .foregroundColor(.accentColor)
                                 .cornerRadius(4)
+                            Text(firstCol)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.primary)
                         }
-                        Divider().padding(.vertical, 2)
+                        Divider().padding(.vertical, 4)
                     }
 
                     // Remaining key-value cells
                     ForEach(1..<data.headers.count, id: \.self) { colIndex in
                         let header = data.headers[colIndex]
                         let val = colIndex < row.count ? row[colIndex] : "—"
-                        HStack(alignment: .top) {
-                            Text(header)
-                                .font(.system(size: 13, weight: .medium))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(header.uppercased())
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundColor(.secondary)
-                            Spacer(minLength: 16)
                             Text(val)
-                                .font(.system(size: 13, weight: .regular, design: .monospaced))
+                                .font(.system(size: 14, weight: .regular, design: .monospaced))
                                 .foregroundColor(.primary)
-                                .multilineTextAlignment(.trailing)
                         }
+                        .padding(.vertical, 3)
                     }
                 }
                 .padding(14)
