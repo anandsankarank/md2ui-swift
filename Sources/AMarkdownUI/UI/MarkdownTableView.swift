@@ -34,16 +34,6 @@ struct MarkdownTableView: View {
         return alignments[column]
     }
 
-    private var cardBackground: Color {
-        #if canImport(UIKit)
-        return Color(uiColor: .secondarySystemBackground)
-        #elseif canImport(AppKit)
-        return Color(nsColor: .windowBackgroundColor)
-        #else
-        return Color.secondary.opacity(0.12)
-        #endif
-    }
-
     // MARK: - Compact Mobile Card Stack
     @ViewBuilder
     private var compactCardStackView: some View {
@@ -55,16 +45,9 @@ struct MarkdownTableView: View {
                     if let firstCol = row.first, let firstHeader = headers.first {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(firstHeader)
-                                .font(.system(size: 10, weight: .bold))
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.12))
-                                .foregroundColor(.accentColor)
-                                .cornerRadius(4)
+                                .markdownAdaptiveTableBadge()
                             MarkdownTextView(text: firstCol)
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.primary)
                         }
                         Divider().padding(.vertical, 2)
                     }
@@ -73,30 +56,11 @@ struct MarkdownTableView: View {
                     ForEach(1..<headers.count, id: \.self) { colIndex in
                         let header = headers[colIndex]
                         let val = colIndex < row.count ? row[colIndex] : AttributedString("—")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(header)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.secondary)
-                                .textCase(.uppercase)
-                            MarkdownTextView(text: val)
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundColor(.primary)
-                        }
-                        .padding(.vertical, 2)
-
-                        if colIndex < headers.count - 1 {
-                            Divider().opacity(0.3)
-                        }
+                        MarkdownTextView(text: val)
+                            .markdownAdaptiveTableCell(header: String(header.characters), isLast: colIndex == headers.count - 1)
                     }
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(cardBackground)
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
+                .markdownAdaptiveTableCard()
             }
         }
         .frame(maxWidth: .infinity)

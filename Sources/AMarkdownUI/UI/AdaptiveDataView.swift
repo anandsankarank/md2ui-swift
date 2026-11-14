@@ -34,16 +34,6 @@ public struct AdaptiveDataView: View {
         self.compactThreshold = compactThreshold
     }
 
-    private var cardBackground: Color {
-        #if canImport(UIKit)
-        return Color(uiColor: .secondarySystemBackground)
-        #elseif canImport(AppKit)
-        return Color(nsColor: .windowBackgroundColor)
-        #else
-        return Color.secondary.opacity(0.12)
-        #endif
-    }
-
     public var body: some View {
         GeometryReader { geometry in
             let isCompact = geometry.size.width < compactThreshold || sizeClass == .compact
@@ -69,13 +59,8 @@ public struct AdaptiveDataView: View {
                     // Header row / primary identifier
                     if let firstCol = row.first, let firstHeader = data.headers.first {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(firstHeader.uppercased())
-                                .font(.system(size: 11, weight: .bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.12))
-                                .foregroundColor(.accentColor)
-                                .cornerRadius(4)
+                            Text(firstHeader)
+                                .markdownAdaptiveTableBadge()
                             Text(firstCol)
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(.primary)
@@ -87,24 +72,11 @@ public struct AdaptiveDataView: View {
                     ForEach(1..<data.headers.count, id: \.self) { colIndex in
                         let header = data.headers[colIndex]
                         let val = colIndex < row.count ? row[colIndex] : "—"
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(header.uppercased())
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.secondary)
-                            Text(val)
-                                .font(.system(size: 14, weight: .regular, design: .monospaced))
-                                .foregroundColor(.primary)
-                        }
-                        .padding(.vertical, 3)
+                        Text(val)
+                            .markdownAdaptiveTableCell(header: header, isLast: colIndex == data.headers.count - 1)
                     }
                 }
-                .padding(14)
-                .background(cardBackground)
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
+                .markdownAdaptiveTableCard()
             }
         }
     }
@@ -143,7 +115,6 @@ public struct AdaptiveDataView: View {
             }
         }
         .padding(16)
-        .background(cardBackground)
-        .cornerRadius(12)
+        .markdownTable()
     }
 }
