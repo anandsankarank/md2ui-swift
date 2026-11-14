@@ -3,6 +3,11 @@
 //  AMarkdownUI
 //
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 // MARK: - Data Models
 public struct AdaptiveTableData: Identifiable {
@@ -27,6 +32,16 @@ public struct AdaptiveDataView: View {
     public init(data: AdaptiveTableData, compactThreshold: CGFloat = 540) {
         self.data = data
         self.compactThreshold = compactThreshold
+    }
+
+    private var cardBackground: Color {
+        #if canImport(UIKit)
+        return Color(uiColor: .secondarySystemBackground)
+        #elseif canImport(AppKit)
+        return Color(nsColor: .windowBackgroundColor)
+        #else
+        return Color.secondary.opacity(0.12)
+        #endif
     }
 
     public var body: some View {
@@ -84,7 +99,7 @@ public struct AdaptiveDataView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(UIColor.secondarySystemBackground))
+                .background(cardBackground)
                 .cornerRadius(12)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
@@ -128,7 +143,7 @@ public struct AdaptiveDataView: View {
             }
         }
         .padding(16)
-        .background(Color(UIColor.secondarySystemBackground))
+        .background(cardBackground)
         .cornerRadius(12)
     }
 }
