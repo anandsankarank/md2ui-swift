@@ -54,7 +54,7 @@ struct SampleView: View {
                     onAction: showActionToast
                 )
                 .tabItem {
-                    Label("AI Chat", systemImage: "bubble.left.and.sparkles.fill")
+                    Label("AI Chat", systemImage: "bubble.left.and.bubble.right.fill")
                 }
                 .tag(3)
             }

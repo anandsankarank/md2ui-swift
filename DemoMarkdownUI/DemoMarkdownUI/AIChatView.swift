@@ -17,6 +17,16 @@ enum LLMProvider: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var shortTitle: String {
+        switch self {
+        case .simulated: return "Simulated Agent"
+        case .gemini: return "Google Gemini"
+        case .claude: return "Anthropic Claude"
+        case .openai: return "ChatGPT"
+        case .ollama: return "Local Ollama"
+        }
+    }
+
     var defaultModel: String {
         switch self {
         case .simulated: return "amdui-sim-v1"
@@ -46,8 +56,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
 
 enum MessageDisplayMode: String, CaseIterable, Identifiable {
     case preview = "UI"
-    case edit = "Edit"
-    case split = "Split"
+    case raw = "Raw"
     var id: String { rawValue }
 }
 
@@ -175,7 +184,8 @@ struct AIChatTab: View {
                     Button {
                         showSettingsSheet = true
                     } label: {
-                        Label("🔑 API Keys", systemImage: "key.fill")
+                        Image(systemName: "key.fill")
+                            .foregroundStyle(provider.requiresAPIKey && activeApiKey.isEmpty ? .orange : .accentColor)
                     }
                 }
                 ToolbarItem(placement: .automatic) {
@@ -224,12 +234,27 @@ struct AIChatTab: View {
     private var providerAndKeyBar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Picker("LLM", selection: $provider) {
-                    ForEach(LLMProvider.allCases) { p in
-                        Text(p.rawValue).tag(p)
+                Menu {
+                    Picker("LLM Provider", selection: $provider) {
+                        ForEach(LLMProvider.allCases) { p in
+                            Text(p.rawValue).tag(p)
+                        }
                     }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "cpu")
+                            .font(.caption2)
+                        Text(provider.shortTitle)
+                            .font(.caption.weight(.semibold))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.secondary.opacity(0.12))
+                    .clipShape(Capsule())
                 }
-                .pickerStyle(.menu)
                 .onChange(of: provider) { newValue in
                     modelName = newValue.defaultModel
                 }
@@ -237,41 +262,50 @@ struct AIChatTab: View {
                 TextField("Model", text: $modelName)
                     .textFieldStyle(.roundedBorder)
                     .font(.caption.monospaced())
-                    .frame(maxWidth: 150)
+                    .frame(maxWidth: 130)
 
                 Spacer()
 
-                Button {
-                    showSettingsSheet = true
-                } label: {
-                    Text("🔑 API Keys")
-                        .font(.caption.weight(.semibold))
+                if provider.requiresAPIKey {
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "key.fill")
+                                .foregroundStyle(activeApiKey.isEmpty ? .orange : .green)
+                            Text(activeApiKey.isEmpty ? "API Key" : "Configured")
+                                .font(.caption2.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
 
-            if provider.requiresAPIKey {
+            if provider.requiresAPIKey && activeApiKey.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "key.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(provider.keyPlaceholder, text: activeApiKeyBinding)
+                        .foregroundStyle(.orange)
+                    SecureField(provider.keyPlaceholder, text: activeApiKeyBinding)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospaced())
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         #endif
-                    Text(activeApiKey.isEmpty ? "Missing Key" : "✓ Saved")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(activeApiKey.isEmpty ? .orange : .green)
+                    Text("Key Needed")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.orange)
                 }
+                .padding(6)
+                .background(Color.orange.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.secondary.opacity(0.08))
+        .padding(.vertical, 6)
+        .background(Color.secondary.opacity(0.06))
     }
 
     private var starterBar: some View {
@@ -337,16 +371,16 @@ struct AIChatTab: View {
                         .buttonStyle(.plain)
                         .help("Copy prompt text")
 
-                        Text(item.isActionTurn ? "⚡ Bidirectional UI Action → LLM" : "You")
+                        Text("You")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
 
                     Text(item.content)
-                        .font(item.isActionTurn ? .system(.caption, design: .monospaced) : .subheadline)
+                        .font(item.isActionTurn ? .subheadline.weight(.medium) : .subheadline)
                         .padding(12)
-                        .background(item.isActionTurn ? Color.indigo.opacity(0.18) : Color.accentColor)
-                        .foregroundStyle(item.isActionTurn ? Color.primary : Color.white)
+                        .background(item.isActionTurn ? Color.accentColor.opacity(0.88) : Color.accentColor)
+                        .foregroundStyle(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .contextMenu {
                             Button {
@@ -361,9 +395,10 @@ struct AIChatTab: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text("🤖 A-MDUI Agent (\(modelName))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    Text("MD2UI")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.primary)
+
                     if !item.telemetry.isEmpty {
                         Text(item.telemetry)
                             .font(.system(.caption2, design: .monospaced))
@@ -387,13 +422,19 @@ struct AIChatTab: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
 
-                    Picker("Mode", selection: msg.displayMode) {
-                        ForEach(MessageDisplayMode.allCases) { m in
-                            Text(m.rawValue).tag(m)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            msg.wrappedValue.displayMode = (item.displayMode == .preview ? .raw : .preview)
                         }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: item.displayMode == .preview ? "curlybraces" : "eye")
+                            Text(item.displayMode == .preview ? "Raw" : "UI")
+                        }
+                        .font(.caption2.weight(.semibold))
                     }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 160)
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
                 }
 
                 if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -425,10 +466,10 @@ struct AIChatTab: View {
                                 }
                             }
 
-                    case .edit:
+                    case .raw:
                         VStack(alignment: .trailing, spacing: 4) {
                             HStack {
-                                Label("Live .mdui Editor", systemImage: "pencil.and.outline")
+                                Label("Live .mdui Markup", systemImage: "curlybraces")
                                     .font(.caption2.monospaced().weight(.semibold))
                                     .foregroundStyle(Color.accentColor)
                                 Spacer()
@@ -451,12 +492,14 @@ struct AIChatTab: View {
                                 #endif
 
                             HStack {
-                                Text("💡 Edits re-render the UI dynamically in real time")
+                                Text("💡 Edits update the UI in real time")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                Button("Preview UI →") {
-                                    msg.wrappedValue.displayMode = .preview
+                                Button("Show UI →") {
+                                    withAnimation {
+                                        msg.wrappedValue.displayMode = .preview
+                                    }
                                 }
                                 .font(.caption2.weight(.semibold))
                                 .buttonStyle(.borderedProminent)
@@ -468,59 +511,6 @@ struct AIChatTab: View {
                         .padding(4)
                         .background(Color.secondary.opacity(0.12))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    case .split:
-                        VStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Label("Live .mdui Editor (Top)", systemImage: "pencil.and.outline")
-                                        .font(.caption2.monospaced().weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                    Spacer()
-                                    Text("\(item.content.components(separatedBy: "\n").count) lines · \(item.content.utf8.count) B")
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.top, 6)
-
-                                TextEditor(text: msg.content)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .frame(minHeight: 140, maxHeight: 220)
-                                    .padding(4)
-                                    .background(Color.primary.opacity(0.03))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    #if os(iOS)
-                                    .autocapitalization(.none)
-                                    .disableAutocorrection(true)
-                                    #endif
-                            }
-                            .padding(4)
-                            .background(Color.secondary.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                            Divider()
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Label("Live Dynamic UI (Bottom)", systemImage: "sparkles")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text("Auto-Updated")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.green)
-                                }
-                                .padding(.horizontal, 4)
-
-                                MarkdownView(markdown: item.content, values: stateBinding(for: item.id))
-                                    .id("\(item.id.uuidString)-\(item.content.utf8.count)")
-                                    .onMarkdownActionEvent { event, _ in
-                                        await handleActionEvent(event, messageId: item.id)
-                                        return true
-                                    }
-                            }
-                        }
                     }
                 }
             }
@@ -687,8 +677,58 @@ struct AIChatTab: View {
             actionName = name.isEmpty ? "continue" : name
         }
 
-        onAction("Dispatched Action [\(actionName)] to LLM Agent")
-        await sendTurn(userText: "", actionPayload: (action: actionName, state: stateDict))
+        let intentText = Self.generateMeaningfulIntent(action: actionName, state: stateDict)
+        onAction("Intent: \(intentText)")
+        await sendTurn(userText: intentText, actionPayload: (action: actionName, state: stateDict))
+    }
+
+    static func generateMeaningfulIntent(action: String, state: [String: String]) -> String {
+        switch action {
+        case "searchFlights":
+            let dest = state["destination"] ?? "Tokyo (HND)"
+            let pax = state["passengers"] ?? "2"
+            let cabin = (state["cabin"] ?? "business").capitalized
+            return "Search available flights to \(dest) for \(pax) passenger(s) in \(cabin) class."
+
+        case "issueBoardingPass":
+            let flight = state["selectedFlight"] ?? "NH-107"
+            let seat = state["seatPref"] ?? "Window"
+            return "Issue instant boarding pass for flight \(flight) with \(seat) seat preference."
+
+        case "checkout", "placeOrder", "confirmOrder":
+            let total = state["total"] ?? state["grandTotal"] ?? ""
+            if !total.isEmpty {
+                return "Proceed to checkout and place order (Total: \(total))."
+            }
+            return "Proceed to checkout with selected order items."
+
+        case "signup", "register", "createAccount":
+            let role = state["role"] ?? state["accountType"] ?? ""
+            return role.isEmpty ? "Submit account registration." : "Submit \(role) account registration."
+
+        case "submit", "continue":
+            let pairs = state.filter { !$0.key.hasPrefix("_") && !$0.value.isEmpty }
+                .sorted(by: { $0.key < $1.key })
+                .map { "\($0.key.capitalized): \($0.value)" }
+                .joined(separator: ", ")
+            return pairs.isEmpty ? "Continue with submitted options." : "Submit details (\(pairs))."
+
+        default:
+            let title = action
+                .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+                .replacingOccurrences(of: "_", with: " ")
+                .replacingOccurrences(of: "-", with: " ")
+                .capitalized
+
+            let relevantPairs = state.filter { !$0.key.hasPrefix("_") && !$0.value.isEmpty }
+            if relevantPairs.isEmpty {
+                return title
+            }
+            let details = relevantPairs.sorted(by: { $0.key < $1.key })
+                .map { "\($0.key.replacingOccurrences(of: "_", with: " ").capitalized): \($0.value)" }
+                .joined(separator: ", ")
+            return "\(title) (\(details))"
+        }
     }
 
     @MainActor
@@ -702,8 +742,11 @@ struct AIChatTab: View {
                 .sorted(by: { $0.key < $1.key })
                 .map { "\"\($0.key)\":\"\($0.value)\"" }
                 .joined(separator: ",")
-            promptString = "[USER_UI_ACTION] {\"action\":\"\(actionPayload.action)\",\"state\":{\(statePairs)}}"
-            messages.append(AIChatMessage(isUser: true, content: promptString, isActionTurn: true))
+            promptString = """
+            User Intent: \(userText)
+            [USER_UI_ACTION] {"action":"\(actionPayload.action)","state":{\(statePairs)}}
+            """
+            messages.append(AIChatMessage(isUser: true, content: userText, isActionTurn: true))
         } else {
             promptString = userText
             messages.append(AIChatMessage(isUser: true, content: userText, isActionTurn: false))
