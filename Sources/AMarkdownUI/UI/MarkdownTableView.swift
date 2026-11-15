@@ -14,9 +14,10 @@ import AppKit
 @available(iOS 16.0, macOS 13.0, *)
 struct WeightedTableRowLayout: Layout {
     let weights: [CGFloat]
+    let minWidth: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 0
+        let width = proposal.width ?? minWidth
         guard width > 0, !subviews.isEmpty else { return .zero }
 
         var maxHeight: CGFloat = 0
@@ -56,11 +57,10 @@ struct MarkdownTableView: View {
 
     var body: some View {
         let weights = calculateColumnWeights()
-        let longestWords = calculateLongestWords()
-        let minRequiredWidth = minimumFeasibleWidth(weights: weights, longestWords: longestWords)
+        let minRequiredWidth = minimumFeasibleWidth(weights: weights)
 
         ViewThatFits(in: .horizontal) {
-            wideTableView(weights: weights)
+            wideTableView(weights: weights, minWidth: minRequiredWidth)
                 .frame(minWidth: minRequiredWidth)
             compactCardStackView
         }
@@ -78,24 +78,6 @@ struct MarkdownTableView: View {
         String(attrString.characters)
             .replacingOccurrences(of: "\\[([^\\]]+)\\]\\([^\\)]+\\)", with: "$1", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func longestWordLength(in text: String) -> Int {
-        let words = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
-        return words.reduce(0) { max($0, $1.count) }
-    }
-
-    private func calculateLongestWords() -> [Int] {
-        let colCount = max(headers.count, rows.map(\.count).max() ?? 0, 1)
-        return (0..<colCount).map { c -> Int in
-            var maxLen = c < headers.count ? longestWordLength(in: plainText(from: headers[c])) : 0
-            for row in rows {
-                if c < row.count {
-                    maxLen = max(maxLen, longestWordLength(in: plainText(from: row[c])))
-                }
-            }
-            return max(10, min(24, maxLen))
-        }
     }
 
     private func calculateColumnWeights() -> [CGFloat] {
@@ -149,16 +131,20 @@ struct MarkdownTableView: View {
     private var dynamicCharWidth: CGFloat { 7.8 }
     #endif
 
-    private func minimumFeasibleWidth(weights: [CGFloat], longestWords: [Int]) -> CGFloat {
+    /**
+     * Minimum width required so that EVERY column has at least 10 readable characters
+     * on a single line without wrapping under its proportional weight.
+     */
+    private func minimumFeasibleWidth(weights: [CGFloat]) -> CGFloat {
         guard !weights.isEmpty else { return 0 }
-        let cellPadding: CGFloat = 24.0 // 12pt horizontal padding on each side
+        let cellPadding: CGFloat = 20.0 // 10pt left + 10pt right horizontal padding
         let charWidth = dynamicCharWidth
+        let minSingleLineChars: CGFloat = 10.0 // 10-character single-line visibility rule
 
         var requiredTotalWidth: CGFloat = 0
-        for (index, w) in weights.enumerated() {
+        for w in weights {
             if w > 0 {
-                let requiredChars = CGFloat(index < longestWords.count ? longestWords[index] : 10)
-                let colRequired = ((requiredChars * charWidth) + cellPadding) / w
+                let colRequired = ((minSingleLineChars * charWidth) + cellPadding) / w
                 requiredTotalWidth = max(requiredTotalWidth, colRequired)
             }
         }
@@ -199,14 +185,14 @@ struct MarkdownTableView: View {
 
     // MARK: - Wide Multi-Column Table View
     @ViewBuilder
-    private func wideTableView(weights: [CGFloat]) -> some View {
+    private func wideTableView(weights: [CGFloat], minWidth: CGFloat) -> some View {
         let totalRows = 1 + rows.count
         let totalColumns = headers.count
 
         VStack(alignment: .leading, spacing: 0) {
-            rowView(texts: headers, isHeader: true, row: 0, totalRows: totalRows, totalColumns: totalColumns, weights: weights)
+            rowView(texts: headers, isHeader: true, row: 0, totalRows: totalRows, totalColumns: totalColumns, weights: weights, minWidth: minWidth)
             ForEach(0..<rows.count, id: \.self) { row in
-                rowView(texts: rows[row], isHeader: false, row: row + 1, totalRows: totalRows, totalColumns: totalColumns, weights: weights)
+                rowView(texts: rows[row], isHeader: false, row: row + 1, totalRows: totalRows, totalColumns: totalColumns, weights: weights, minWidth: minWidth)
             }
         }
         .frame(maxWidth: .infinity)
@@ -226,10 +212,10 @@ struct MarkdownTableView: View {
     }
 
     @ViewBuilder
-    private func rowView(texts: [AttributedString], isHeader: Bool, row: Int, totalRows: Int, totalColumns: Int, weights: [CGFloat]) -> some View {
+    private func rowView(texts: [AttributedString], isHeader: Bool, row: Int, totalRows: Int, totalColumns: Int, weights: [CGFloat], minWidth: CGFloat) -> some View {
         let config = MarkdownBlockConfiguration(
             content: AnyView(
-                WeightedTableRowLayout(weights: weights) {
+                WeightedTableRowLayout(weights: weights, minWidth: minWidth) {
                     ForEach(0..<texts.count, id: \.self) { col in
                         cellView(text: texts[col], isHeader: isHeader, row: row, column: col, totalRows: totalRows, totalColumns: totalColumns)
                     }
@@ -241,5 +227,6 @@ struct MarkdownTableView: View {
             .frame(maxWidth: .infinity)
     }
 }
+
 
 
