@@ -76,21 +76,21 @@ public struct MarkdownSegmentedPresentationView: View {
     // and `Button`s, which scale and wrap normally.
     @ViewBuilder
     private var segmentedPresentation: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(configuration.options, id: \.self) { option in
                 let isSelected = configuration.selection.wrappedValue == option
                 Button {
                     configuration.selection.wrappedValue = option
                 } label: {
                     Text(option)
-                        .font(fontPalette.font(for: .subheadline))
-                        .lineLimit(nil)
-                        .minimumScaleFactor(0.75)
+                        .font((fontPalette.font(for: .footnote) ?? .footnote).weight(.medium))
+                        .lineLimit(option.contains(" ") ? 2 : 1)
+                        .minimumScaleFactor(0.55)
+                        .allowsTightening(true)
                         .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 2)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(isSelected ? colorPalette.color(for: .cardBackground) : Color.clear)
