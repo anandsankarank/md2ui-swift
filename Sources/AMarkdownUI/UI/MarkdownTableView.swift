@@ -80,7 +80,7 @@ struct MarkdownTableView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func calculateColumnWeights() -> [CGFloat] {
+    func calculateColumnWeights() -> [CGFloat] {
         let colCount = max(headers.count, rows.map(\.count).max() ?? 0, 1)
         var columnModes: [CGFloat] = []
         let binSize = 4
@@ -135,7 +135,7 @@ struct MarkdownTableView: View {
      * Minimum width required so that EVERY column has at least 10 readable characters
      * on a single line without wrapping under its proportional weight.
      */
-    private func minimumFeasibleWidth(weights: [CGFloat]) -> CGFloat {
+    func minimumFeasibleWidth(weights: [CGFloat]) -> CGFloat {
         guard !weights.isEmpty else { return 0 }
         let cellPadding: CGFloat = 20.0 // 10pt left + 10pt right horizontal padding
         let charWidth = dynamicCharWidth

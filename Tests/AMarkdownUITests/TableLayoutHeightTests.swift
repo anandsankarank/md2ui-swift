@@ -133,4 +133,68 @@ struct TableLayoutHeightTests {
         #expect(portraitHost.fittingSize.width > 0)
         #endif
     }
+
+    @Test func testGuideTableFittingAndModeWeights() {
+        let markdown = """
+        | Component | Role | Customization Modifier |
+        | :--- | :--- | :--- |
+        | `MarkdownView` | Root document renderer | `.markdownBlockStyle(...)` |
+        | `MarkdownFlowLayout` | Horizontal wrap layout | `.markdownGroupStyle(...)` |
+        | `MarkdownCarousel` | Equal-height paging | `.markdownCarouselStyle(...)` |
+        | `MarkdownActionView` | Button and trigger bridge | `.onMarkdownActionEvent(...)` |
+        """
+
+        let table = MarkdownTableView(
+            headers: [AttributedString("Component"), AttributedString("Role"), AttributedString("Customization Modifier")],
+            rows: [
+                [AttributedString("`MarkdownView`"), AttributedString("Root document renderer"), AttributedString("`.markdownBlockStyle(...)`")],
+                [AttributedString("`MarkdownFlowLayout`"), AttributedString("Horizontal wrap layout"), AttributedString("`.markdownGroupStyle(...)`")],
+                [AttributedString("`MarkdownCarousel`"), AttributedString("Equal-height paging"), AttributedString("`.markdownCarouselStyle(...)`")],
+                [AttributedString("`MarkdownActionView`"), AttributedString("Button and trigger bridge"), AttributedString("`.onMarkdownActionEvent(...)`")]
+            ],
+            alignments: [.leading, .leading, .leading]
+        )
+        let weights = table.calculateColumnWeights()
+        let minFeasible = table.minimumFeasibleWidth(weights: weights)
+        print("TABLE WEIGHTS: \(weights), MIN FEASIBLE: \(minFeasible)")
+        #if canImport(UIKit)
+        let font = UIFont.preferredFont(forTextStyle: .body)
+        let charW = ("0" as NSString).size(withAttributes: [.font: font]).width
+        print("UIKIT charW: \(charW)")
+        #elseif canImport(AppKit)
+        let font = NSFont.preferredFont(forTextStyle: .body)
+        let charW = ("0" as NSString).size(withAttributes: [.font: font]).width
+        print("APPKIT charW: \(charW)")
+        #endif
+
+        let view360 = MarkdownView(markdown: markdown).frame(width: 360)
+        let view800 = MarkdownView(markdown: markdown).frame(width: 800)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        let host360 = NSHostingView(rootView: view360)
+        host360.frame = CGRect(x: 0, y: 0, width: 360, height: 800)
+        host360.layout()
+        print("HOST 360 fittingSize: \(host360.fittingSize)")
+
+        let host800 = NSHostingView(rootView: view800)
+        host800.frame = CGRect(x: 0, y: 0, width: 800, height: 800)
+        host800.layout()
+        print("HOST 800 fittingSize: \(host800.fittingSize)")
+        #endif
+
+        // Test with LazyVStack and ScrollView exactly like SampleView
+        let sampleLandscape = ScrollView {
+            MarkdownView(markdown: markdown)
+                .markdownPadding()
+                .markdownLazyContent()
+        }
+        .frame(width: 852, height: 393)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        let hostSample = NSHostingView(rootView: sampleLandscape)
+        hostSample.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        hostSample.layout()
+        print("SAMPLE LANDSCAPE fittingSize: \(hostSample.fittingSize)")
+        #endif
+    }
 }
