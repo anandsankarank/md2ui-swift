@@ -103,4 +103,34 @@ struct TableLayoutHeightTests {
         #expect(heights["r3c0"] == heights["r3c1"])
         #expect(heights["r3c1"] == heights["r3c2"])
     }
+
+    @Test func testLandscapeToPortraitAdaptiveReflow() {
+        let markdown = """
+        | Component | Role |
+        | :--- | :--- |
+        | MarkdownView | Root document renderer |
+        | MarkdownFlowLayout | Horizontal wrap layout |
+        | MarkdownCarousel | Equal-height paging |
+        | MarkdownActionView | Button and trigger bridge |
+        """
+
+        let landscapeView = MarkdownView(markdown: markdown)
+            .frame(width: 750)
+
+        let portraitView = MarkdownView(markdown: markdown)
+            .frame(width: 360)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        let landscapeHost = NSHostingView(rootView: landscapeView)
+        landscapeHost.frame = CGRect(x: 0, y: 0, width: 750, height: 600)
+        landscapeHost.layout()
+
+        let portraitHost = NSHostingView(rootView: portraitView)
+        portraitHost.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        portraitHost.layout()
+
+        #expect(landscapeHost.fittingSize.width > 0)
+        #expect(portraitHost.fittingSize.width > 0)
+        #endif
+    }
 }

@@ -9,14 +9,38 @@ import UIKit
 import AppKit
 #endif
 
-// MARK: - Table Width Preference Key for Non-Destructive Measurement
+// MARK: - Weighted Table Row Layout (SwiftUI Layout Protocol)
 
-private struct TableWidthPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 {
-            value = next
+@available(iOS 16.0, macOS 13.0, *)
+struct WeightedTableRowLayout: Layout {
+    let weights: [CGFloat]
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        guard width > 0, !subviews.isEmpty else { return .zero }
+
+        var maxHeight: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            let colWeight = index < weights.count ? weights[index] : (1.0 / CGFloat(subviews.count))
+            let colWidth = width * colWeight
+            let subviewSize = subview.sizeThatFits(ProposedViewSize(width: colWidth, height: nil))
+            maxHeight = max(maxHeight, subviewSize.height)
+        }
+        return CGSize(width: width, height: maxHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard bounds.width > 0, !subviews.isEmpty else { return }
+        var currentX = bounds.minX
+
+        for (index, subview) in subviews.enumerated() {
+            let colWeight = index < weights.count ? weights[index] : (1.0 / CGFloat(subviews.count))
+            let colWidth = bounds.width * colWeight
+            subview.place(
+                at: CGPoint(x: currentX, y: bounds.minY),
+                proposal: ProposedViewSize(width: colWidth, height: bounds.height)
+            )
+            currentX += colWidth
         }
     }
 }
@@ -29,32 +53,18 @@ struct MarkdownTableView: View {
     let alignments: [TextAlignment]
     @Environment(\.markdownBlockStyle) private var blockStyle
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var availableWidth: CGFloat = 0
 
     var body: some View {
         let weights = calculateColumnWeights()
-        let canFitHorizontally = (availableWidth > 0)
-            ? isFeasibleHorizontally(availableWidth: availableWidth, weights: weights)
-            : (sizeClass != .compact || headers.count <= 2)
+        let longestWords = calculateLongestWords()
+        let minRequiredWidth = minimumFeasibleWidth(weights: weights, longestWords: longestWords)
 
-        Group {
-            if canFitHorizontally {
-                wideTableView(weights: weights, totalWidth: availableWidth)
-            } else {
-                compactCardStackView
-            }
+        ViewThatFits(in: .horizontal) {
+            wideTableView(weights: weights)
+                .frame(minWidth: minRequiredWidth)
+            compactCardStackView
         }
         .frame(maxWidth: .infinity)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(key: TableWidthPreferenceKey.self, value: proxy.size.width)
-            }
-        )
-        .onPreferenceChange(TableWidthPreferenceKey.self) { width in
-            if width > 0 && abs(self.availableWidth - width) > 1 {
-                self.availableWidth = width
-            }
-        }
     }
 
     private func alignment(for column: Int) -> TextAlignment {
@@ -68,6 +78,24 @@ struct MarkdownTableView: View {
         String(attrString.characters)
             .replacingOccurrences(of: "\\[([^\\]]+)\\]\\([^\\)]+\\)", with: "$1", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func longestWordLength(in text: String) -> Int {
+        let words = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+        return words.reduce(0) { max($0, $1.count) }
+    }
+
+    private func calculateLongestWords() -> [Int] {
+        let colCount = max(headers.count, rows.map(\.count).max() ?? 0, 1)
+        return (0..<colCount).map { c -> Int in
+            var maxLen = c < headers.count ? longestWordLength(in: plainText(from: headers[c])) : 0
+            for row in rows {
+                if c < row.count {
+                    maxLen = max(maxLen, longestWordLength(in: plainText(from: row[c])))
+                }
+            }
+            return max(10, min(24, maxLen))
+        }
     }
 
     private func calculateColumnWeights() -> [CGFloat] {
@@ -109,34 +137,32 @@ struct MarkdownTableView: View {
     private var dynamicCharWidth: CGFloat {
         let font = UIFont.preferredFont(forTextStyle: .body)
         let size = ("0" as NSString).size(withAttributes: [.font: font])
-        return max(size.width, 7.0)
+        return max(size.width, 7.5)
     }
     #elseif canImport(AppKit)
     private var dynamicCharWidth: CGFloat {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let size = ("0" as NSString).size(withAttributes: [.font: font])
-        return max(size.width, 7.0)
+        return max(size.width, 7.5)
     }
     #else
     private var dynamicCharWidth: CGFloat { 7.8 }
     #endif
 
-    private func isFeasibleHorizontally(availableWidth: CGFloat, weights: [CGFloat]) -> Bool {
-        guard availableWidth > 0, !weights.isEmpty else { return true }
+    private func minimumFeasibleWidth(weights: [CGFloat], longestWords: [Int]) -> CGFloat {
+        guard !weights.isEmpty else { return 0 }
         let cellPadding: CGFloat = 24.0 // 12pt horizontal padding on each side
         let charWidth = dynamicCharWidth
 
-        for w in weights {
-            let allocatedColWidth = availableWidth * w
-            let usableWidth = allocatedColWidth - cellPadding
-            let visibleChars = usableWidth / charWidth
-
-            // If ANY column has fewer than 10 single-line characters without wrapping:
-            if visibleChars < 10.0 {
-                return false
+        var requiredTotalWidth: CGFloat = 0
+        for (index, w) in weights.enumerated() {
+            if w > 0 {
+                let requiredChars = CGFloat(index < longestWords.count ? longestWords[index] : 10)
+                let colRequired = ((requiredChars * charWidth) + cellPadding) / w
+                requiredTotalWidth = max(requiredTotalWidth, colRequired)
             }
         }
-        return true
+        return requiredTotalWidth
     }
 
     // MARK: - Compact Mobile Card Stack
@@ -173,20 +199,21 @@ struct MarkdownTableView: View {
 
     // MARK: - Wide Multi-Column Table View
     @ViewBuilder
-    private func wideTableView(weights: [CGFloat], totalWidth: CGFloat) -> some View {
+    private func wideTableView(weights: [CGFloat]) -> some View {
         let totalRows = 1 + rows.count
         let totalColumns = headers.count
 
         VStack(alignment: .leading, spacing: 0) {
-            rowView(texts: headers, isHeader: true, row: 0, totalRows: totalRows, totalColumns: totalColumns, weights: weights, totalWidth: totalWidth)
+            rowView(texts: headers, isHeader: true, row: 0, totalRows: totalRows, totalColumns: totalColumns, weights: weights)
             ForEach(0..<rows.count, id: \.self) { row in
-                rowView(texts: rows[row], isHeader: false, row: row + 1, totalRows: totalRows, totalColumns: totalColumns, weights: weights, totalWidth: totalWidth)
+                rowView(texts: rows[row], isHeader: false, row: row + 1, totalRows: totalRows, totalColumns: totalColumns, weights: weights)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private func cellView(text: AttributedString, isHeader: Bool, row: Int, column: Int, totalRows: Int, totalColumns: Int, width: CGFloat?) -> some View {
+    private func cellView(text: AttributedString, isHeader: Bool, row: Int, column: Int, totalRows: Int, totalColumns: Int) -> some View {
         let config = MarkdownBlockConfiguration(
             content: AnyView(
                 MarkdownTextView(text: text)
@@ -194,28 +221,25 @@ struct MarkdownTableView: View {
             ),
             type: .tableCell(isHeader: isHeader, row: row, column: column, totalRows: totalRows, totalColumns: totalColumns, alignment: alignment(for: column))
         )
-        let rendered = blockStyle.render(config, fallback: .defaultStyle)
-        if let width = width, width > 0 {
-            rendered.frame(width: width)
-        } else {
-            rendered.frame(maxWidth: .infinity)
-        }
+        blockStyle.render(config, fallback: .defaultStyle)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
-    private func rowView(texts: [AttributedString], isHeader: Bool, row: Int, totalRows: Int, totalColumns: Int, weights: [CGFloat], totalWidth: CGFloat) -> some View {
+    private func rowView(texts: [AttributedString], isHeader: Bool, row: Int, totalRows: Int, totalColumns: Int, weights: [CGFloat]) -> some View {
         let config = MarkdownBlockConfiguration(
             content: AnyView(
-                HStack(alignment: .top, spacing: 0) {
+                WeightedTableRowLayout(weights: weights) {
                     ForEach(0..<texts.count, id: \.self) { col in
-                        let colWidth = (col < weights.count && totalWidth > 0) ? (totalWidth * weights[col]) : nil
-                        cellView(text: texts[col], isHeader: isHeader, row: row, column: col, totalRows: totalRows, totalColumns: totalColumns, width: colWidth)
+                        cellView(text: texts[col], isHeader: isHeader, row: row, column: col, totalRows: totalRows, totalColumns: totalColumns)
                     }
                 }
             ),
             type: .tableRow(isHeader: isHeader, row: row)
         )
         blockStyle.render(config, fallback: .defaultStyle)
+            .frame(maxWidth: .infinity)
     }
 }
+
 
