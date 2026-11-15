@@ -67,6 +67,7 @@ struct AIChatMessage: Identifiable {
     var isActionTurn: Bool = false
     var displayMode: MessageDisplayMode = .preview
     var telemetry: String = ""
+    var isRead: Bool = false
 }
 
 struct AIChatTab: View {
@@ -76,6 +77,8 @@ struct AIChatTab: View {
     @State private var messageStates: [UUID: [String: MarkdownVariable]] = [:]
     @State private var inputText: String = ""
     @State private var isStreaming: Bool = false
+    @State private var scrollTrigger: Int = 0
+    @State private var hasUnreadMessage: Bool = false
 
     @State private var provider: LLMProvider = .simulated
     @State private var modelName: String = LLMProvider.simulated.defaultModel
@@ -159,15 +162,49 @@ struct AIChatTab: View {
                             ForEach($messages) { $msg in
                                 messageRow(for: $msg)
                                     .id(msg.id)
+                                    .onAppear {
+                                        if !msg.isUser && !msg.isRead {
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                                if let i = messages.firstIndex(where: { $0.id == msg.id }) {
+                                                    messages[i].isRead = true
+                                                    updateUnreadStatus()
+                                                }
+                                            }
+                                        }
+                                    }
                             }
+                            Color.clear
+                                .frame(height: 1)
+                                .id("bottom_anchor")
                         }
                         .padding(16)
                     }
+                    .onChange(of: scrollTrigger) { _ in
+                        scrollToLatestUnread(proxy: proxy)
+                    }
                     .onChange(of: messages.count) { _ in
-                        if let lastId = messages.last?.id {
-                            withAnimation {
-                                proxy.scrollTo(lastId, anchor: .bottom)
+                        scrollToLatestUnread(proxy: proxy)
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if hasUnreadMessage {
+                            Button {
+                                scrollToLatestUnread(proxy: proxy, forceBottom: true)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.down")
+                                    Text("New Message")
+                                }
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color.accentColor)
+                                .foregroundStyle(.white)
+                                .clipShape(Capsule())
+                                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                             }
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 12)
+                            .transition(.scale.combined(with: .opacity))
                         }
                     }
                 }
@@ -313,6 +350,7 @@ struct AIChatTab: View {
             HStack(spacing: 8) {
                 ForEach(starterPrompts, id: \.0) { chip in
                     Button {
+                        scrollTrigger += 1
                         Task {
                             await sendTurn(userText: chip.1, actionPayload: nil)
                         }
@@ -430,6 +468,7 @@ struct AIChatTab: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             msg.wrappedValue.displayMode = (item.displayMode == .preview ? .raw : .preview)
+                            scrollTrigger += 1
                         }
                     } label: {
                         HStack(spacing: 3) {
@@ -662,10 +701,41 @@ struct AIChatTab: View {
         )
     }
 
+    private func updateUnreadStatus() {
+        hasUnreadMessage = messages.contains(where: { !$0.isUser && !$0.isRead })
+    }
+
+    private func scrollToLatestUnread(proxy: ScrollViewProxy, forceBottom: Bool = false) {
+        let targetId: AnyHashable = {
+            if !forceBottom, let unread = messages.last(where: { !$0.isUser && !$0.isRead }) {
+                return unread.id
+            }
+            if let last = messages.last {
+                return last.id
+            }
+            return "bottom_anchor"
+        }()
+
+        let scrollAction = {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(targetId, anchor: .bottom)
+            }
+        }
+
+        scrollAction()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            scrollAction()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            scrollAction()
+        }
+    }
+
     private func submitInput() {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
         inputText = ""
+        scrollTrigger += 1
         Task {
             await sendTurn(userText: trimmed, actionPayload: nil)
         }
@@ -691,6 +761,7 @@ struct AIChatTab: View {
 
         let intentText = Self.generateMeaningfulIntent(action: actionName, state: stateDict)
         onAction("Intent: \(intentText)")
+        scrollTrigger += 1
         await sendTurn(userText: intentText, actionPayload: (action: actionName, state: stateDict))
     }
 
@@ -836,8 +907,10 @@ struct AIChatTab: View {
             messages.append(AIChatMessage(isUser: true, content: userText, isActionTurn: false))
         }
 
-        let assistantMsg = AIChatMessage(isUser: false, content: "", telemetry: "Streaming...")
+        let assistantMsg = AIChatMessage(isUser: false, content: "", telemetry: "Streaming...", isRead: false)
         messages.append(assistantMsg)
+        updateUnreadStatus()
+        scrollTrigger += 1
         let idx = messages.count - 1
 
         if provider == .simulated {
@@ -850,9 +923,15 @@ struct AIChatTab: View {
                 let tok = max(1, accumulated.count / 4)
                 messages[idx].telemetry = "\(tok) tok · \(accumulated.utf8.count) B"
                 try? await Task.sleep(nanoseconds: 20_000_000)
+                if i % 6 == 0 || i == lines.count - 1 {
+                    scrollTrigger += 1
+                }
             }
             let tok = max(1, accumulated.count / 4)
             messages[idx].telemetry = "✓ \(tok) tok · \(accumulated.utf8.count) B"
+            messages[idx].isRead = false
+            updateUnreadStatus()
+            scrollTrigger += 1
             return
         }
 
@@ -861,10 +940,14 @@ struct AIChatTab: View {
                 messages[idx].content = partial
                 let tok = max(1, partial.count / 4)
                 messages[idx].telemetry = "Streaming · \(tok) tok · \(partial.utf8.count) B"
+                scrollTrigger += 1
             }
             messages[idx].content = result
             let tok = max(1, result.count / 4)
             messages[idx].telemetry = "✓ \(tok) tok · \(result.utf8.count) B"
+            messages[idx].isRead = false
+            updateUnreadStatus()
+            scrollTrigger += 1
         } catch {
             messages[idx].content = """
             ::: negativeCard
@@ -873,6 +956,9 @@ struct AIChatTab: View {
             :::
             """
             messages[idx].telemetry = "Error"
+            messages[idx].isRead = false
+            updateUnreadStatus()
+            scrollTrigger += 1
         }
     }
 
