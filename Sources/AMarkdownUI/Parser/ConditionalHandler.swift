@@ -121,7 +121,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         if let bracketOpen = exprString.firstIndex(of: "["), let bracketClose = exprString.lastIndex(of: "]"), bracketOpen < bracketClose {
             let attrContent = String(exprString[exprString.index(after: bracketOpen)..<bracketClose]).trimmingCharacters(in: .whitespaces)
             let lowerAttr = attrContent.lowercased()
-            if lowerAttr.hasPrefix("announce:") || lowerAttr.hasPrefix("accessibility:") {
+            if lowerAttr.hasPrefix("announce:") {
                 let colon = attrContent.firstIndex(of: ":")!
                 inlineAnnounce = String(attrContent[attrContent.index(after: colon)...]).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 cleanExpr = String(exprString[..<bracketOpen]).trimmingCharacters(in: .whitespaces)
@@ -160,7 +160,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
             return handleSwitchInFence(trimmed: trimmed, index: index)
         } else {
             let lower = trimmed.lowercased()
-            if lower.hasPrefix("announce:") || lower.hasPrefix("accessibility:") {
+            if lower.hasPrefix("announce:") {
                 let colon = trimmed.firstIndex(of: ":")!
                 let text = String(trimmed[trimmed.index(after: colon)...]).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 condStack[index].binaryAnnouncement = text
@@ -232,7 +232,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
             return true
         }
 
-        // Check for attributes in caseHeader: `after: ...`, `transition: ...`, `announce: ...`, `accessibility: ...`
+        // Check for attributes in caseHeader: `after: ...`, `transition: ...`, `announce: ...`
         if case .caseHeader(let val, let curDelay, let curTarget, let curAnnounce) = item.phase {
             let lower = trimmed.lowercased()
             if lower.hasPrefix("after:") || lower.hasPrefix("transition:") {
@@ -244,7 +244,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
                 return true
             }
 
-            if lower.hasPrefix("announce:") || lower.hasPrefix("accessibility:") {
+            if lower.hasPrefix("announce:") {
                 let colonIdx = trimmed.firstIndex(of: ":")!
                 let text = String(trimmed[trimmed.index(after: colonIdx)...])
                     .trimmingCharacters(in: .whitespaces)
@@ -321,7 +321,7 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         let items = text.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
         for item in items {
             let lower = item.lowercased()
-            if lower.hasPrefix("announce:") || lower.hasPrefix("accessibility:") {
+            if lower.hasPrefix("announce:") {
                 let colonIdx = item.firstIndex(of: ":")!
                 announcement = String(item[item.index(after: colonIdx)...])
                     .trimmingCharacters(in: .whitespaces)

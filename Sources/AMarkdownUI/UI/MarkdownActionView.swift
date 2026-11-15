@@ -196,7 +196,7 @@ struct MarkdownActionView<Label: View>: View {
     }
 
     func performAction(handler: ((@MainActor (MarkdownAction.ActionTrigger) async -> Bool))? = nil) {
-        if let announcement = action.attributes["announce"] ?? action.attributes["accessibility"], !announcement.isEmpty {
+        if let announcement = action.attributes["announce"], !announcement.isEmpty {
             let resolved = announcement.resolvingInterpolations(state: values.wrappedValue)
             MarkdownAccessibilityAnnouncer.announce(resolved)
         }

@@ -305,7 +305,7 @@ struct MarkdownBlockView: View {
                 blockStyle.render(config, fallback: MarkdownBlockStyleKey.defaultValue)
                     .environment(\.markdownGroupItemCount, blocks.count)
                     .onAppear {
-                        if let announcement = type.attributes["announce"] ?? type.attributes["accessibility"], !announcement.isEmpty {
+                        if let announcement = type.attributes["announce"], !announcement.isEmpty {
                             let resolved = announcement.resolvingInterpolations(state: values.wrappedValue)
                             MarkdownAccessibilityAnnouncer.announce(resolved)
                         }
