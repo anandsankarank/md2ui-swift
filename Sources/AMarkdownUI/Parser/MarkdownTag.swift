@@ -66,7 +66,7 @@ enum MarkdownTag: Hashable, Sendable {
     case accordionItemExpanded(id: String)
 
     // MARK: - Conditional (||| fence)
-    case conditional(id: String, exprString: String)
+    case conditional(id: String, exprString: String, announcement: String? = nil)
     case conditionalTrue(id: String)
     case conditionalFalse(id: String)
     case conditionalCase(value: String, transitionDelay: Double?, transitionTarget: String?, announcement: String? = nil)

@@ -17,6 +17,7 @@ private struct ActiveConditional {
     let exprString: String
     let isSwitch: Bool
     var phase: ConditionalPhase
+    var binaryAnnouncement: String? = nil
 }
 
 
@@ -114,22 +115,37 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         nextCondId += 1
         let id = "cond-\(nextCondId)"
         let isSwitch = exprString.lowercased().hasPrefix("switch ")
-        parser.emitStart(.conditional(id: id, exprString: exprString))
+
+        var cleanExpr = exprString
+        var inlineAnnounce: String? = nil
+        if let bracketOpen = exprString.firstIndex(of: "["), let bracketClose = exprString.lastIndex(of: "]"), bracketOpen < bracketClose {
+            let attrContent = String(exprString[exprString.index(after: bracketOpen)..<bracketClose]).trimmingCharacters(in: .whitespaces)
+            let lowerAttr = attrContent.lowercased()
+            if lowerAttr.hasPrefix("announce:") || lowerAttr.hasPrefix("accessibility:") {
+                let colon = attrContent.firstIndex(of: ":")!
+                inlineAnnounce = String(attrContent[attrContent.index(after: colon)...]).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                cleanExpr = String(exprString[..<bracketOpen]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+
+        parser.emitStart(.conditional(id: id, exprString: cleanExpr, announcement: inlineAnnounce))
 
         if isSwitch {
             condStack.append(ActiveConditional(
                 id: id,
-                exprString: exprString,
+                exprString: cleanExpr,
                 isSwitch: true,
-                phase: .caseHeader(value: "", delay: nil, target: nil, announcement: nil)
+                phase: .caseHeader(value: "", delay: nil, target: nil, announcement: nil),
+                binaryAnnouncement: inlineAnnounce
             ))
         } else {
             parser.emitStart(.conditionalTrue(id: id))
             condStack.append(ActiveConditional(
                 id: id,
-                exprString: exprString,
+                exprString: cleanExpr,
                 isSwitch: false,
-                phase: .trueView
+                phase: .trueView,
+                binaryAnnouncement: inlineAnnounce
             ))
         }
         return true
@@ -143,6 +159,13 @@ final class ConditionalHandler: MarkdownLineHandler, MarkdownFinalizableHandler,
         if item.isSwitch {
             return handleSwitchInFence(trimmed: trimmed, index: index)
         } else {
+            let lower = trimmed.lowercased()
+            if lower.hasPrefix("announce:") || lower.hasPrefix("accessibility:") {
+                let colon = trimmed.firstIndex(of: ":")!
+                let text = String(trimmed[trimmed.index(after: colon)...]).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                condStack[index].binaryAnnouncement = text
+                return true
+            }
             if item.phase == .trueView, (trimmed == "else:" || trimmed == "else") {
                 parser.closeImplicitBlocks()
                 let id = item.id

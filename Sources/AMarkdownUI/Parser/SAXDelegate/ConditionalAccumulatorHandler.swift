@@ -14,6 +14,7 @@ final class ConditionalAccumulatorHandler: MarkdownAccumulatorHandler {
         var currentCaseDelay: Double?
         var currentCaseTarget: String?
         var currentCaseAnnouncement: String?
+        var announcement: String? = nil
     }
 
     private var pendingItems: [PendingItem] = []
@@ -30,8 +31,8 @@ final class ConditionalAccumulatorHandler: MarkdownAccumulatorHandler {
 
     func didStart(_ tag: MarkdownTag, context: inout AccumulatorContext) {
         switch tag {
-        case .conditional(let id, let exprString):
-            pendingItems.append(PendingItem(id: id, exprString: exprString))
+        case .conditional(let id, let exprString, let announcement):
+            pendingItems.append(PendingItem(id: id, exprString: exprString, announcement: announcement))
         case .conditionalTrue, .conditionalFalse:
             context.blockStack.append([])
         case .conditionalCase(let value, let delay, let target, let announcement):
@@ -65,7 +66,8 @@ final class ConditionalAccumulatorHandler: MarkdownAccumulatorHandler {
                 id: id,
                 expr: MarkdownRuleExprParser.parse(pending.exprString) ?? .truthy(""),
                 trueView: pending.trueBlocks,
-                falseView: falseBlocks
+                falseView: falseBlocks,
+                announcement: pending.announcement
             )
             completedItems.append(item)
 
@@ -92,7 +94,7 @@ final class ConditionalAccumulatorHandler: MarkdownAccumulatorHandler {
                 pendingItems[pendingItems.count - 1].defaultBlocks = blocks
             }
 
-        case .conditional(let id, let exprString):
+        case .conditional(let id, let exprString, _):
             if exprString.lowercased().hasPrefix("switch ") {
                 let varName = String(exprString.dropFirst(7)).trimmingCharacters(in: .whitespaces)
                 let pending = pendingItems.isEmpty ? nil : pendingItems.removeLast()

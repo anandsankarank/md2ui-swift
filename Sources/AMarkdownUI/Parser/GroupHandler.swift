@@ -693,13 +693,24 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                         attributes["min-cell-width"] = cleanQuotes(tokens[i])
                     }
                     i += 1
-                // 5. Tolerated layout attributes (cols: N, gap: N, columns: N) — safely ignored without breaking
-                } else if lower.hasPrefix("cols:") || lower.hasPrefix("cols=") || lower.hasPrefix("columns:") || lower.hasPrefix("columns=") || lower.hasPrefix("gap:") || lower.hasPrefix("gap=") {
+                // 5. Layout attributes (cols: N, columns: N, gap: N)
+                } else if lower.hasPrefix("cols:") || lower.hasPrefix("cols=") || lower.hasPrefix("columns:") || lower.hasPrefix("columns=") {
                     let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
-                    let after = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
-                    if after.isEmpty && i + 1 < tokens.count && !Self.isNextAttributeToken(tokens[i + 1]) {
+                    var val = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
+                    if val.isEmpty && i + 1 < tokens.count && !Self.isNextAttributeToken(tokens[i + 1]) {
                         i += 1
+                        val = tokens[i]
                     }
+                    attributes["columns"] = cleanQuotes(val)
+                    i += 1
+                } else if lower.hasPrefix("gap:") || lower.hasPrefix("gap=") {
+                    let delimIdx = token.firstIndex(where: { $0 == ":" || $0 == "=" })!
+                    var val = String(token[token.index(after: delimIdx)...]).trimmingCharacters(in: .whitespaces)
+                    if val.isEmpty && i + 1 < tokens.count && !Self.isNextAttributeToken(tokens[i + 1]) {
+                        i += 1
+                        val = tokens[i]
+                    }
+                    attributes["gap"] = cleanQuotes(val)
                     i += 1
                 // 6. Style modifiers like {plain}, {elevated}, {monochrome}, {same-color}
                 } else if token.hasPrefix("{") && token.hasSuffix("}") && token.count >= 2 {
@@ -814,6 +825,27 @@ final class GroupHandler: MarkdownLineHandler, MarkdownFinalizableHandler, Markd
                     styleIdentifier = MarkdownStyleIdentifier(token)
                     attributes["style"] = token
                     i += 1
+                } else if let openParen = token.firstIndex(of: "("), token.hasSuffix(")") {
+                    let name = String(token[..<openParen]).trimmingCharacters(in: .whitespaces)
+                    let param = String(token[token.index(after: openParen)..<token.index(before: token.endIndex)]).trimmingCharacters(in: .whitespaces)
+                    let nameLower = name.lowercased()
+                    if Self.knownArchetypes.contains(nameLower) {
+                        rawStyle = name
+                        initialStyle = .style(for: name, attributes: [:])
+                        styleIdentifier = MarkdownStyleIdentifier(name)
+                        attributes["style"] = name
+                        if nameLower == "grid" || nameLower == "columns" || nameLower == "cols" {
+                            attributes["columns"] = cleanQuotes(param)
+                        } else if !param.isEmpty {
+                            attributes["param"] = cleanQuotes(param)
+                        }
+                        i += 1
+                    } else if id.isEmpty {
+                        id = token
+                        i += 1
+                    } else {
+                        i += 1
+                    }
                 // 9. Identifier or custom archetype
                 } else if id.isEmpty {
                     id = token

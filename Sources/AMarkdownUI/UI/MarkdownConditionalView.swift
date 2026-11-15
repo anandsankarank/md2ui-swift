@@ -11,8 +11,15 @@ struct MarkdownConditionalView: View {
     var body: some View {
         switch item.kind {
         case .ifElse(let expr):
-            if expr.evaluate(state: conditionState.wrappedValue) {
+            let isTrue = expr.evaluate(state: conditionState.wrappedValue)
+            if isTrue {
                 MarkdownBlockView(block: item.trueView)
+                    .onAppear {
+                        if let announcement = item.announcement, !announcement.isEmpty {
+                            let resolved = announcement.resolvingInterpolations(state: conditionState.wrappedValue)
+                            MarkdownAccessibilityAnnouncer.announce(resolved)
+                        }
+                    }
             } else if !item.falseView.isEmpty {
                 MarkdownBlockView(block: item.falseView)
             }

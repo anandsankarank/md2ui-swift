@@ -14,6 +14,7 @@ struct MarkdownBlockView: View {
     @Environment(\.markdownParentBlockType) private var parentBlockType
     @Environment(\.markdownLiveContentRegistry) private var liveContentRegistry
     @Environment(\.markdownPanelRegistry) private var panelRegistry
+    @Environment(\.markdownValueById) private var values
     let block: [ParsedBlockType]
     var body: some View {
         renderDocumentBlocks(block)
@@ -303,6 +304,12 @@ struct MarkdownBlockView: View {
                 )
                 blockStyle.render(config, fallback: MarkdownBlockStyleKey.defaultValue)
                     .environment(\.markdownGroupItemCount, blocks.count)
+                    .onAppear {
+                        if let announcement = type.attributes["announce"] ?? type.attributes["accessibility"], !announcement.isEmpty {
+                            let resolved = announcement.resolvingInterpolations(state: values.wrappedValue)
+                            MarkdownAccessibilityAnnouncer.announce(resolved)
+                        }
+                    }
             }
         case .divider:
             let config = MarkdownBlockConfiguration(

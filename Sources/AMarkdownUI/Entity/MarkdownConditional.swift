@@ -34,14 +34,16 @@ public struct MarkdownConditional: Sendable {
 
     public let id: String
     public let kind: Kind
+    public let announcement: String?
     public let branches: [MarkdownConditionalBranch]
     let trueView: [ParsedBlockType]
     let falseView: [ParsedBlockType]
 
     // Backwards-compatible initializer for binary if/else
-    init(id: String, expr: MarkdownRuleExpr, trueView: [ParsedBlockType], falseView: [ParsedBlockType]) {
+    init(id: String, expr: MarkdownRuleExpr, trueView: [ParsedBlockType], falseView: [ParsedBlockType], announcement: String? = nil) {
         self.id = id
         self.kind = .ifElse(expr: expr)
+        self.announcement = announcement
         self.branches = []
         self.trueView = trueView
         self.falseView = falseView
@@ -56,6 +58,7 @@ public struct MarkdownConditional: Sendable {
     ) {
         self.id = id
         self.kind = .switchCase(variable: variable)
+        self.announcement = nil
         self.branches = branches
         self.trueView = []
         self.falseView = defaultBlocks

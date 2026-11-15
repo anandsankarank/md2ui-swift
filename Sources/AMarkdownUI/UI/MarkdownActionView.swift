@@ -196,6 +196,10 @@ struct MarkdownActionView<Label: View>: View {
     }
 
     func performAction(handler: ((@MainActor (MarkdownAction.ActionTrigger) async -> Bool))? = nil) {
+        if let announcement = action.attributes["announce"] ?? action.attributes["accessibility"], !announcement.isEmpty {
+            let resolved = announcement.resolvingInterpolations(state: values.wrappedValue)
+            MarkdownAccessibilityAnnouncer.announce(resolved)
+        }
         let actionClosure = handler ?? markdownAction
         guard let actionClosure else { return }
         blockActivation?(action.uuid)
