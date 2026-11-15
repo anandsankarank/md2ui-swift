@@ -63,6 +63,7 @@ extension TextAlignment {
 }
 
 struct MarkdownTableCellStyle: ViewModifier {
+    @Environment(\.markdownTableCellPadding) private var envCellPadding
     let isHeader: Bool
     let row: Int
     let column: Int
@@ -73,12 +74,13 @@ struct MarkdownTableCellStyle: ViewModifier {
     func body(content: Content) -> some View {
         let isLastColumn = column == totalColumns - 1
         let isLastRow = row == totalRows - 1
+        let hPadding = envCellPadding ?? 8.0
         return content
             .font(isHeader ? .body.bold() : .body)
             .multilineTextAlignment(alignment)
             .accessibilityAddTraits(isHeader ? .isHeader : [])
             .markdownPadding(.vertical, 8)
-            .markdownPadding(.horizontal, 12)
+            .markdownPadding(.horizontal, hPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment.tableCellAlignment)
             .background(isHeader ? Color.secondary.opacity(0.15) : .clear)
             .overlay(alignment: .trailing) {

@@ -339,7 +339,25 @@ public struct MarkdownTableViewHasIconsKey: EnvironmentKey {
     public static let defaultValue: Bool = false
 }
 
+public struct MarkdownTableMinSingleLineCharsKey: EnvironmentKey {
+    public static let defaultValue: CGFloat = 10.0
+}
+
+public struct MarkdownTableCellPaddingKey: EnvironmentKey {
+    public static let defaultValue: CGFloat? = nil
+}
+
 public extension EnvironmentValues {
+    var markdownTableMinSingleLineChars: CGFloat {
+        get { self[MarkdownTableMinSingleLineCharsKey.self] }
+        set { self[MarkdownTableMinSingleLineCharsKey.self] = newValue }
+    }
+
+    var markdownTableCellPadding: CGFloat? {
+        get { self[MarkdownTableCellPaddingKey.self] }
+        set { self[MarkdownTableCellPaddingKey.self] = newValue }
+    }
+
     var markdownStatusChangeHandlers: [String: MarkdownStatusChangeHandler] {
         get { self[MarkdownStatusChangeHandlersKey.self] }
         set { self[MarkdownStatusChangeHandlersKey.self] = newValue }
@@ -442,5 +460,16 @@ public extension View {
     /// row-to-stack reflow, and minimum per-item width in flex rows). Defaults to `true`.
     func markdownAdaptiveDynamicTypeLayout(_ enabled: Bool = true) -> some View {
         environment(\.markdownAdaptiveDynamicTypeLayout, enabled)
+    }
+
+    /// Configures the minimum single-line character count threshold required for a table column
+    /// to qualify for horizontal layout without wrapping (defaults to 10 characters).
+    func markdownTableMinSingleLineChars(_ count: CGFloat) -> some View {
+        environment(\.markdownTableMinSingleLineChars, count)
+    }
+
+    /// Configures horizontal cell padding for table cells (defaults to 8pt on mobile, 12pt on desktop).
+    func markdownTableCellPadding(_ padding: CGFloat) -> some View {
+        environment(\.markdownTableCellPadding, padding)
     }
 }

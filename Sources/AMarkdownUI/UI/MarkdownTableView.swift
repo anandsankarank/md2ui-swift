@@ -54,6 +54,8 @@ struct MarkdownTableView: View {
     let alignments: [TextAlignment]
     @Environment(\.markdownBlockStyle) private var blockStyle
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.markdownTableMinSingleLineChars) private var envMinChars
+    @Environment(\.markdownTableCellPadding) private var envCellPadding
 
     var body: some View {
         let weights = calculateColumnWeights()
@@ -132,14 +134,17 @@ struct MarkdownTableView: View {
     #endif
 
     /**
-     * Minimum width required so that EVERY column has at least 10 readable characters
+     * Minimum width required so that EVERY column has at least the required readable characters
      * on a single line without wrapping under its proportional weight.
+     * Configurable via `.markdownTableMinSingleLineChars(...)` (default: 10)
+     * and `.markdownTableCellPadding(...)` (default: 8pt horizontal padding per side).
      */
     func minimumFeasibleWidth(weights: [CGFloat]) -> CGFloat {
         guard !weights.isEmpty else { return 0 }
-        let cellPadding: CGFloat = 20.0 // 10pt left + 10pt right horizontal padding
+        let hPadding = envCellPadding ?? 8.0 // 8pt left + 8pt right default (16pt total)
+        let cellPadding: CGFloat = hPadding * 2.0
         let charWidth = dynamicCharWidth
-        let minSingleLineChars: CGFloat = 10.0 // 10-character single-line visibility rule
+        let minSingleLineChars: CGFloat = envMinChars > 0 ? envMinChars : 10.0
 
         var requiredTotalWidth: CGFloat = 0
         for w in weights {

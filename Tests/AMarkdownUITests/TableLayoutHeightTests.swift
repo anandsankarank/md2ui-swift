@@ -197,4 +197,34 @@ struct TableLayoutHeightTests {
         print("SAMPLE LANDSCAPE fittingSize: \(hostSample.fittingSize)")
         #endif
     }
+
+    @Test func testConfigurableTableMinCharsAndCellPadding() {
+        let markdown = """
+        | Approach | What goes wrong |
+        | :--- | :--- |
+        | WebView | Slower to load and weak accessibility |
+        | Custom JSON UI | Verbose and hard to maintain across apps |
+        """
+
+        let defaultView = MarkdownView(markdown: markdown)
+            .frame(width: 320)
+
+        let customizedView = MarkdownView(markdown: markdown)
+            .markdownTableMinSingleLineChars(8)
+            .markdownTableCellPadding(6)
+            .frame(width: 320)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        let defaultHost = NSHostingView(rootView: defaultView)
+        defaultHost.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
+        defaultHost.layout()
+
+        let customHost = NSHostingView(rootView: customizedView)
+        customHost.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
+        customHost.layout()
+
+        #expect(defaultHost.fittingSize.width > 0)
+        #expect(customHost.fittingSize.width > 0)
+        #endif
+    }
 }
