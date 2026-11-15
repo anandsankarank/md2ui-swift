@@ -84,37 +84,44 @@ struct MarkdownTableView: View {
 
     func calculateColumnWeights() -> [CGFloat] {
         let colCount = max(headers.count, rows.map(\.count).max() ?? 0, 1)
-        var columnModes: [CGFloat] = []
-        let binSize = 4
+        var columnMetrics: [CGFloat] = []
         let minCharFloor: CGFloat = 8
+        let proseWrapCap: CGFloat = 40
 
         for c in 0..<colCount {
             let headerText = c < headers.count ? plainText(from: headers[c]) : ""
             let headerLen = CGFloat(headerText.count)
 
-            var bins: [Int: Int] = [:]
+            var lengths: [CGFloat] = []
             for row in rows {
                 let cellText = c < row.count ? plainText(from: row[c]) : ""
-                let bin = (cellText.count / binSize) * binSize
-                bins[bin, default: 0] += 1
-            }
-
-            var maxCount = 0
-            var modeVal = headerLen
-            for (bin, count) in bins {
-                if count > maxCount {
-                    maxCount = count
-                    modeVal = CGFloat(bin) + CGFloat(binSize) / 2.0
+                if !cellText.isEmpty {
+                    lengths.append(CGFloat(cellText.count))
                 }
             }
 
-            let effectiveMetric = max(headerLen, modeVal, minCharFloor)
-            columnModes.append(effectiveMetric)
+            // Calculate 70th Percentile (P70)
+            var p70 = headerLen
+            if !lengths.isEmpty {
+                lengths.sort()
+                let p70Index = min(Int(Double(lengths.count) * 0.70), lengths.count - 1)
+                p70 = lengths[p70Index]
+            }
+
+            var effectiveMetric = max(headerLen, p70, minCharFloor)
+
+            // Prose wrapping damping: long sentences wrap across multiple lines in a table,
+            // so compress metrics beyond proseWrapCap to avoid starving other columns.
+            if effectiveMetric > proseWrapCap {
+                effectiveMetric = proseWrapCap + CGFloat(sqrt(Double(effectiveMetric - proseWrapCap))) * 2.0
+            }
+
+            columnMetrics.append(effectiveMetric)
         }
 
-        let total = columnModes.reduce(0, +)
+        let total = columnMetrics.reduce(0, +)
         guard total > 0 else { return Array(repeating: 1.0 / CGFloat(colCount), count: colCount) }
-        return columnModes.map { $0 / total }
+        return columnMetrics.map { $0 / total }
     }
 
     #if canImport(UIKit)
