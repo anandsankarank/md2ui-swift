@@ -109,10 +109,12 @@ public struct MarkdownView: View {
                     // the underlying document content cannot be tapped or focused. The overlay
                     // itself is attached separately below, so it is unaffected by this.
                     .disabled(activeRichDialog != nil)
+                    .textSelection(.enabled)
             ),
             type: .content,
         )
         blockStyle.render(config, fallback: MarkdownBlockStyleKey.defaultValue)
+            .textSelection(.enabled)
             .environment(\.markdownIsDarkBackground, colorScheme == .dark)
             .onAppear {
                 parseAndSetup(markdownSource: markdown)

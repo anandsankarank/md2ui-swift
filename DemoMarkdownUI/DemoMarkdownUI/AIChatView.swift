@@ -411,7 +411,12 @@ struct AIChatTab: View {
                     Spacer()
 
                     Button {
-                        copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                        if item.displayMode == .raw {
+                            copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
+                        } else {
+                            let text = Self.extractCleanText(from: item.content)
+                            copyToClipboard(text, label: "✓ Copied Content Text")
+                        }
                     } label: {
                         HStack(spacing: 3) {
                             Image(systemName: "doc.on.doc")
@@ -460,9 +465,15 @@ struct AIChatTab: View {
                             }
                             .contextMenu {
                                 Button {
+                                    let text = Self.extractCleanText(from: item.content)
+                                    copyToClipboard(text, label: "✓ Copied Content Text")
+                                } label: {
+                                    Label("Copy Content Text", systemImage: "doc.on.doc")
+                                }
+                                Button {
                                     copyToClipboard(item.content, label: "✓ Copied .mdui Markup")
                                 } label: {
-                                    Label("Copy .mdui Markup", systemImage: "doc.on.doc")
+                                    Label("Copy Raw Markup", systemImage: "curlybraces")
                                 }
                             }
 
@@ -514,6 +525,7 @@ struct AIChatTab: View {
                     }
                 }
             }
+            .textSelection(.enabled)
         }
     }
 
@@ -729,6 +741,78 @@ struct AIChatTab: View {
                 .joined(separator: ", ")
             return "\(title) (\(details))"
         }
+    }
+
+    static func extractCleanText(from mdui: String) -> String {
+        let lines = mdui.components(separatedBy: .newlines)
+        var result: [String] = []
+        var inInputBlock = false
+        var inFencedCode = false
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmed.hasPrefix("```") {
+                inFencedCode.toggle()
+                continue
+            }
+            if inFencedCode {
+                result.append(line)
+                continue
+            }
+
+            if trimmed.hasPrefix("???") {
+                inInputBlock.toggle()
+                continue
+            }
+            if inInputBlock {
+                if trimmed.hasPrefix("label:") {
+                    let label = trimmed.replacingOccurrences(of: "label:", with: "").trimmingCharacters(in: .whitespaces)
+                    if !label.isEmpty {
+                        result.append("• \(label)")
+                    }
+                }
+                continue
+            }
+
+            // Skip reactive state directives (@var("..."))
+            if trimmed.hasPrefix("@") && trimmed.contains("(") {
+                continue
+            }
+
+            // Skip container markers (::: card, ::: hero, ::: row, ::: grid, :::)
+            if trimmed.hasPrefix(":::") {
+                continue
+            }
+
+            // Clean action triggers [Label](action:name) -> [Label]
+            if trimmed.hasPrefix("[") && trimmed.contains("](action:") {
+                let cleaned = trimmed.replacingOccurrences(of: #"\s*=\s*"#, with: "  ")
+                    .replacingOccurrences(of: #"\]\(action:[^\)]+\)(\{[^\}]*\})?"#, with: "]", options: .regularExpression)
+                result.append(cleaned)
+                continue
+            }
+
+            // Strip header hashes (# Header -> Header)
+            var cleanLine = line
+            if let regex = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#),
+               let match = regex.firstMatch(in: cleanLine, range: NSRange(cleanLine.startIndex..., in: cleanLine)) {
+                cleanLine = (cleanLine as NSString).replacingCharacters(in: match.range, with: "")
+            }
+
+            // Strip bold and italics formatting (**bold** -> bold, *italic* -> italic)
+            cleanLine = cleanLine
+                .replacingOccurrences(of: "**", with: "")
+                .replacingOccurrences(of: "__", with: "")
+                .replacingOccurrences(of: "*", with: "")
+
+            result.append(cleanLine)
+        }
+
+        return result
+            .joined(separator: "\n")
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     @MainActor
