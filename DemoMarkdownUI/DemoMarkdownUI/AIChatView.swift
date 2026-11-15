@@ -224,17 +224,22 @@ struct AIChatTab: View {
                         Image(systemName: "key.fill")
                             .foregroundStyle(provider.requiresAPIKey && activeApiKey.isEmpty ? .orange : .accentColor)
                     }
+                    .accessibilityLabel("API Keys and Agent Configuration")
+                    .accessibilityHint("Configure API keys, model selection, and system prompt")
                 }
                 ToolbarItem(placement: .automatic) {
                     Button {
                         messages.removeAll()
                         messageStates.removeAll()
+                        MarkdownAccessibilityAnnouncer.announce("Conversation reset")
                         Task {
                             await sendTurn(userText: starterPrompts[0].1, actionPayload: nil)
                         }
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
                     }
+                    .accessibilityLabel("Reset Conversation")
+                    .accessibilityHint("Clears current chat history and reloads starter prompt")
                 }
             }
             .overlay(alignment: .top) {
@@ -252,6 +257,9 @@ struct AIChatTab: View {
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .padding(.top, 8)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(notice)
+                    .accessibilityAddTraits(.isStaticText)
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: copiedNotice)
@@ -292,6 +300,8 @@ struct AIChatTab: View {
                     .background(Color.secondary.opacity(0.12))
                     .clipShape(Capsule())
                 }
+                .accessibilityLabel("LLM Provider: \(provider.shortTitle)")
+                .accessibilityHint("Double tap to select a different AI model provider")
                 .onChange(of: provider) { newValue in
                     modelName = newValue.defaultModel
                 }
@@ -300,6 +310,8 @@ struct AIChatTab: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.caption.monospaced())
                     .frame(maxWidth: 130)
+                    .accessibilityLabel("Model Identifier")
+                    .accessibilityHint("Active model: \(modelName)")
 
                 Spacer()
 
@@ -316,6 +328,8 @@ struct AIChatTab: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .accessibilityLabel(activeApiKey.isEmpty ? "\(provider.shortTitle) API Key Required" : "\(provider.shortTitle) API Key Configured")
+                    .accessibilityHint("Tap to configure or update your API key in settings")
                 }
             }
 
@@ -324,6 +338,7 @@ struct AIChatTab: View {
                     Image(systemName: "key.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                     SecureField(provider.keyPlaceholder, text: activeApiKeyBinding)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospaced())
@@ -331,9 +346,12 @@ struct AIChatTab: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         #endif
+                        .accessibilityLabel("\(provider.shortTitle) API Key input")
+                        .accessibilityHint("Enter your API key securely to enable this provider")
                     Text("Key Needed")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                 }
                 .padding(6)
                 .background(Color.orange.opacity(0.1))
@@ -363,6 +381,8 @@ struct AIChatTab: View {
                             .clipShape(Capsule())
                     }
                     .disabled(isStreaming)
+                    .accessibilityLabel("Starter prompt: \(chip.0)")
+                    .accessibilityHint("Sends: \(chip.1)")
                 }
             }
             .padding(.horizontal, 16)
@@ -378,6 +398,7 @@ struct AIChatTab: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
+        MarkdownAccessibilityAnnouncer.announce(label)
         withAnimation(.spring()) {
             copiedNotice = label
         }
@@ -408,10 +429,13 @@ struct AIChatTab: View {
                         }
                         .buttonStyle(.plain)
                         .help("Copy prompt text")
+                        .accessibilityLabel("Copy prompt text")
+                        .accessibilityHint("Copies your prompt to clipboard")
 
                         Text("You")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
 
                     Text(item.content)
@@ -420,6 +444,7 @@ struct AIChatTab: View {
                         .background(item.isActionTurn ? Color.accentColor.opacity(0.88) : Color.accentColor)
                         .foregroundStyle(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .accessibilityLabel("You said: \(item.content)")
                         .contextMenu {
                             Button {
                                 copyToClipboard(item.content, label: "✓ Copied User Prompt")
@@ -430,12 +455,14 @@ struct AIChatTab: View {
                 }
             }
             .textSelection(.enabled)
+            .accessibilityElement(children: .contain)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("MD2UI")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.primary)
+                        .accessibilityLabel("MD2UI agent response")
 
                     if !item.telemetry.isEmpty {
                         Text(item.telemetry)
@@ -445,6 +472,7 @@ struct AIChatTab: View {
                             .background(Color.green.opacity(0.14))
                             .foregroundStyle(.green)
                             .clipShape(Capsule())
+                            .accessibilityLabel("Telemetry: \(item.telemetry.replacingOccurrences(of: "tok", with: "tokens").replacingOccurrences(of: "B", with: "bytes"))")
                     }
                     Spacer()
 
@@ -464,6 +492,8 @@ struct AIChatTab: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .accessibilityLabel(item.displayMode == .raw ? "Copy raw .mdui markup" : "Copy response text")
+                    .accessibilityHint("Copies message to clipboard")
 
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
@@ -479,6 +509,8 @@ struct AIChatTab: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .accessibilityLabel(item.displayMode == .preview ? "Switch to raw markup view" : "Switch to rendered UI preview")
+                    .accessibilityHint("Toggles display mode between visual UI and markup code")
                 }
 
                 if item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -493,6 +525,8 @@ struct AIChatTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.secondary.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Generating interactive UI from \(provider.shortTitle)")
                 } else {
                     switch item.displayMode {
                     case .preview:
@@ -565,6 +599,7 @@ struct AIChatTab: View {
                 }
             }
             .textSelection(.enabled)
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -576,6 +611,8 @@ struct AIChatTab: View {
                 .onSubmit {
                     submitInput()
                 }
+                .accessibilityLabel("Chat prompt input")
+                .accessibilityHint("Type a message or request for the MD2UI agent")
 
             Button {
                 submitInput()
@@ -585,6 +622,8 @@ struct AIChatTab: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(isStreaming || inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel(isStreaming ? "Generating response in progress" : "Send message")
+            .accessibilityHint("Submits your message to the agent")
         }
         .padding(12)
     }
@@ -603,6 +642,7 @@ struct AIChatTab: View {
                     }
 
                     TextField("Model ID", text: $modelName)
+                        .accessibilityLabel("Model Identifier")
                 }
 
                 Section("🔑 API Keys (Gemini, Claude & ChatGPT)") {
@@ -618,10 +658,12 @@ struct AIChatTab: View {
                             .font(.caption2.weight(.bold))
                             .buttonStyle(.borderedProminent)
                             .controlSize(.mini)
+                            .accessibilityLabel("Set Google Gemini as active provider")
                         }
                         TextField("AIzaSy... (from aistudio.google.com)", text: $geminiKey)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .accessibilityLabel("Google Gemini API Key")
                             .onChange(of: geminiKey) { newVal in
                                 if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
                                     provider = .gemini
@@ -641,10 +683,12 @@ struct AIChatTab: View {
                             .font(.caption2.weight(.bold))
                             .buttonStyle(.borderedProminent)
                             .controlSize(.mini)
+                            .accessibilityLabel("Set Anthropic Claude as active provider")
                         }
                         TextField("sk-ant-... (from console.anthropic.com)", text: $claudeKey)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .accessibilityLabel("Anthropic Claude API Key")
                             .onChange(of: claudeKey) { newVal in
                                 if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
                                     provider = .claude
@@ -664,10 +708,12 @@ struct AIChatTab: View {
                             .font(.caption2.weight(.bold))
                             .buttonStyle(.borderedProminent)
                             .controlSize(.mini)
+                            .accessibilityLabel("Set ChatGPT as active provider")
                         }
                         TextField("sk-proj-... (from platform.openai.com)", text: $openaiKey)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
+                            .accessibilityLabel("ChatGPT OpenAI API Key")
                             .onChange(of: openaiKey) { newVal in
                                 if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && provider == .simulated {
                                     provider = .openai
@@ -681,6 +727,7 @@ struct AIChatTab: View {
                     TextEditor(text: $systemPrompt)
                         .font(.system(.caption, design: .monospaced))
                         .frame(minHeight: 220)
+                        .accessibilityLabel("System Prompt Configuration")
                 }
             }
             .navigationTitle("🔑 API Keys & Agent Config")
@@ -689,6 +736,8 @@ struct AIChatTab: View {
                     Button("Done") {
                         showSettingsSheet = false
                     }
+                    .accessibilityLabel("Done")
+                    .accessibilityHint("Closes configuration settings and returns to chat")
                 }
             }
         }
@@ -946,6 +995,7 @@ struct AIChatTab: View {
             messages[idx].isRead = false
             updateUnreadStatus()
             scrollTrigger += 1
+            MarkdownAccessibilityAnnouncer.announce("New MD2UI response ready")
             return
         }
 
@@ -962,6 +1012,7 @@ struct AIChatTab: View {
             messages[idx].isRead = false
             updateUnreadStatus()
             scrollTrigger += 1
+            MarkdownAccessibilityAnnouncer.announce("New MD2UI response ready")
         } catch {
             messages[idx].content = """
             ::: negativeCard
@@ -973,6 +1024,7 @@ struct AIChatTab: View {
             messages[idx].isRead = false
             updateUnreadStatus()
             scrollTrigger += 1
+            MarkdownAccessibilityAnnouncer.announce("Request failed: \(error.localizedDescription)")
         }
     }
 
