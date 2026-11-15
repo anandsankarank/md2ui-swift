@@ -183,9 +183,13 @@ struct MarkdownTableView: View {
                     }
                 }
                 .markdownAdaptiveTableCard()
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Table entry \(rowIndex + 1) of \(rows.count)")
             }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Data table, \(rows.count) entries")
     }
 
     // MARK: - Wide Multi-Column Table View
@@ -201,6 +205,8 @@ struct MarkdownTableView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Data table, \(headers.count) columns, \(rows.count) rows")
     }
 
     @ViewBuilder

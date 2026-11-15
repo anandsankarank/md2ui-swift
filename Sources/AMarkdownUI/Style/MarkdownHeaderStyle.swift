@@ -30,6 +30,7 @@ struct MarkdownHeaderStyle: ViewModifier {
             .multilineTextAlignment(textAlignment)
             .font(font(for: level))
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
     func font(for level: Int) -> Font {
