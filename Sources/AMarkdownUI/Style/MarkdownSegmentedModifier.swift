@@ -84,12 +84,13 @@ public struct MarkdownSegmentedPresentationView: View {
                 } label: {
                     Text(option)
                         .font(fontPalette.font(for: .subheadline))
-                        .lineLimit(2)
+                        .lineLimit(nil)
+                        .minimumScaleFactor(0.75)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(isSelected ? colorPalette.color(for: .cardBackground) : Color.clear)
