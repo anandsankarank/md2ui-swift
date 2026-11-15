@@ -84,8 +84,8 @@ public struct MarkdownSegmentedPresentationView: View {
                 } label: {
                     Text(option)
                         .font((fontPalette.font(for: .footnote) ?? .footnote).weight(.medium))
-                        .lineLimit(option.contains(" ") ? 2 : 1)
-                        .minimumScaleFactor(0.55)
+                        .lineLimit(option.contains(" ") || option.contains("-") ? 2 : 1)
+                        .minimumScaleFactor(0.5)
                         .allowsTightening(true)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)

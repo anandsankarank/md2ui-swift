@@ -341,7 +341,24 @@ public struct MarkdownView: View {
             return .handled
         case .actionTriggers(let triggers):
             Task { @MainActor in
-                for trigger in triggers {
+                // Execute state mutations (setState, toggleState, etc.) before submit/event triggers
+                // so that the dispatched action event snapshot receives the updated state!
+                let stateTriggers = triggers.filter {
+                    switch $0 {
+                    case .setState, .toggleState, .clearState, .insertItem, .removeItem: return true
+                    default: return false
+                    }
+                }
+                let dispatchTriggers = triggers.filter {
+                    switch $0 {
+                    case .setState, .toggleState, .clearState, .insertItem, .removeItem: return false
+                    default: return true
+                    }
+                }
+                for trigger in stateTriggers {
+                    _ = await executeAction(trigger: trigger)
+                }
+                for trigger in dispatchTriggers {
                     let handled = await executeAction(trigger: trigger)
                     if !handled { break }
                 }
@@ -460,6 +477,9 @@ public struct MarkdownView: View {
                 if (cleanV.hasPrefix("\"") && cleanV.hasSuffix("\"") && cleanV.count >= 2) ||
                    (cleanV.hasPrefix("'") && cleanV.hasSuffix("'") && cleanV.count >= 2) {
                     cleanV = String(cleanV.dropFirst().dropLast())
+                }
+                if cleanV.contains("{{") {
+                    cleanV = cleanV.resolvingInterpolations(state: values)
                 }
                 if MarkdownArrayActionEngine.updatePath(key: k, value: cleanV, toggle: false, state: &values) {
                     return
