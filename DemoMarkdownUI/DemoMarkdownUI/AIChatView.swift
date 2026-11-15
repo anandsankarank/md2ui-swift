@@ -164,7 +164,7 @@ struct AIChatTab: View {
                                     .id(msg.id)
                                     .onAppear {
                                         if !msg.isUser && !msg.isRead {
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                                                 if let i = messages.firstIndex(where: { $0.id == msg.id }) {
                                                     messages[i].isRead = true
                                                     updateUnreadStatus()
@@ -188,11 +188,11 @@ struct AIChatTab: View {
                     .overlay(alignment: .bottomTrailing) {
                         if hasUnreadMessage {
                             Button {
-                                scrollToLatestUnread(proxy: proxy, forceBottom: true)
+                                scrollToLatestUnread(proxy: proxy, forceBottom: false)
                             } label: {
                                 HStack(spacing: 5) {
-                                    Image(systemName: "arrow.down")
-                                    Text("New Message")
+                                    Image(systemName: "arrow.up.circle.fill")
+                                    Text("First Unread")
                                 }
                                 .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 12)
@@ -706,27 +706,41 @@ struct AIChatTab: View {
     }
 
     private func scrollToLatestUnread(proxy: ScrollViewProxy, forceBottom: Bool = false) {
-        let targetId: AnyHashable = {
-            if !forceBottom, let unread = messages.last(where: { !$0.isUser && !$0.isRead }) {
-                return unread.id
+        // Automatically scroll to the latest unread first message at .top so the user reads from the beginning
+        if !forceBottom, let firstUnread = messages.first(where: { !$0.isUser && !$0.isRead }) {
+            let scrollAction = {
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    proxy.scrollTo(firstUnread.id, anchor: .top)
+                }
             }
-            if let last = messages.last {
-                return last.id
-            }
-            return "bottom_anchor"
-        }()
 
+            scrollAction()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                scrollAction()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                scrollAction()
+            }
+            return
+        }
+
+        // Fallback: scroll to bottom / latest message
+        let targetId: AnyHashable = if let last = messages.last {
+            last.id
+        } else {
+            "bottom_anchor"
+        }
         let scrollAction = {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.28)) {
                 proxy.scrollTo(targetId, anchor: .bottom)
             }
         }
 
         scrollAction()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             scrollAction()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             scrollAction()
         }
     }
