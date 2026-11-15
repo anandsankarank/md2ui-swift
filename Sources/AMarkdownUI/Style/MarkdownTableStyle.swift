@@ -14,6 +14,14 @@ import AppKit
 
 struct MarkdownTableStyle: ViewModifier {
     @Environment(\.markdownMaxParagraphWidth) private var maxParagraphWidth
+    let columns: Int?
+    let rows: Int?
+
+    init(columns: Int? = nil, rows: Int? = nil) {
+        self.columns = columns
+        self.rows = rows
+    }
+
     func body(content: Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content
@@ -24,14 +32,23 @@ struct MarkdownTableStyle: ViewModifier {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
         )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityDescription)
         .markdownIgnoreInContainerSizing(true)
+    }
+
+    private var accessibilityDescription: String {
+        if let columns, let rows {
+            return "Data table, \(columns) columns, \(rows) rows"
+        }
+        return "Data table"
     }
 }
 
 extension View {
-    /// Applies the default table container decoration (border and corner radius).
-    public func markdownTable() -> some View {
-        self.modifier(MarkdownTableStyle())
+    /// Applies the default table container decoration (border, corner radius, and accessibility).
+    public func markdownTable(columns: Int? = nil, rows: Int? = nil) -> some View {
+        self.modifier(MarkdownTableStyle(columns: columns, rows: rows))
     }
 }
 
@@ -113,9 +130,19 @@ extension View {
         self.modifier(MarkdownTableRowStyle(isHeader: isHeader, row: row))
     }
 
-    /// Applies the adaptive card decoration for compact mobile table reflow.
-    public func markdownAdaptiveTableCard(cornerRadius: CGFloat = 12, padding: CGFloat = 14) -> some View {
-        self.modifier(MarkdownAdaptiveTableCardModifier(cornerRadius: cornerRadius, padding: padding))
+    /// Applies the adaptive card decoration for compact mobile table reflow with VoiceOver accessibility.
+    public func markdownAdaptiveTableCard(index: Int? = nil, total: Int? = nil, cornerRadius: CGFloat = 12, padding: CGFloat = 14, itemSpacing: CGFloat = 8) -> some View {
+        self.modifier(MarkdownAdaptiveTableCardModifier(index: index, total: total, cornerRadius: cornerRadius, padding: padding, itemSpacing: itemSpacing))
+    }
+
+    /// Applies the adaptive table stack layout and accessibility grouping for mobile card reflow.
+    public func markdownAdaptiveTableStack(entriesCount: Int, spacing: CGFloat = 12) -> some View {
+        self.modifier(MarkdownAdaptiveTableStackModifier(entriesCount: entriesCount, spacing: spacing))
+    }
+
+    /// Applies the adaptive table card title section (badge, emphasized font, spacing, and separator).
+    public func markdownAdaptiveTableTitle(header: AttributedString, spacing: CGFloat = 4) -> some View {
+        self.modifier(MarkdownAdaptiveTableTitleModifier(header: header, spacing: spacing))
     }
 
     /// Applies the adaptive column badge decoration.
@@ -123,33 +150,71 @@ extension View {
         self.modifier(MarkdownAdaptiveTableBadgeModifier())
     }
 
-    /// Applies the adaptive key-value cell decoration with uppercase label and natural line wrapping.
+    /// Applies the adaptive key-value cell decoration with uppercase label, natural line wrapping, and unified VoiceOver element.
     public func markdownAdaptiveTableCell(header: String, isLast: Bool = false) -> some View {
         self.modifier(MarkdownAdaptiveTableCellModifier(header: header, isLast: isLast))
+    }
+}
+
+// MARK: - Adaptive Table Stack Style Modifier (Compact Mobile Viewports)
+
+public struct MarkdownAdaptiveTableStackModifier: ViewModifier {
+    public let entriesCount: Int
+    public let spacing: CGFloat
+
+    public init(entriesCount: Int, spacing: CGFloat = 12) {
+        self.entriesCount = entriesCount
+        self.spacing = spacing
+    }
+
+    public func body(content: Content) -> some View {
+        VStack(spacing: spacing) {
+            content
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Data table, \(entriesCount) entries")
     }
 }
 
 // MARK: - Adaptive Table Card Style Modifier (Compact Mobile Viewports)
 
 public struct MarkdownAdaptiveTableCardModifier: ViewModifier {
+    public let index: Int?
+    public let total: Int?
     public let cornerRadius: CGFloat
     public let padding: CGFloat
+    public let itemSpacing: CGFloat
 
-    public init(cornerRadius: CGFloat = 12, padding: CGFloat = 14) {
+    public init(index: Int? = nil, total: Int? = nil, cornerRadius: CGFloat = 12, padding: CGFloat = 14, itemSpacing: CGFloat = 8) {
+        self.index = index
+        self.total = total
         self.cornerRadius = cornerRadius
         self.padding = padding
+        self.itemSpacing = itemSpacing
     }
 
     public func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cardBackground)
-            .cornerRadius(cornerRadius)
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
+        VStack(alignment: .leading, spacing: itemSpacing) {
+            content
+        }
+        .padding(padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+        .cornerRadius(cornerRadius)
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityDescription)
+    }
+
+    private var accessibilityDescription: String {
+        if let index, let total {
+            return "Table entry \(index) of \(total)"
+        }
+        return "Table entry"
     }
 
     private var cardBackground: Color {
@@ -160,6 +225,29 @@ public struct MarkdownAdaptiveTableCardModifier: ViewModifier {
         #else
         return Color.secondary.opacity(0.12)
         #endif
+    }
+}
+
+// MARK: - Adaptive Table Card Title Section Modifier
+
+public struct MarkdownAdaptiveTableTitleModifier: ViewModifier {
+    public let header: AttributedString
+    public let spacing: CGFloat
+
+    public init(header: AttributedString, spacing: CGFloat = 4) {
+        self.header = header
+        self.spacing = spacing
+    }
+
+    public func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            Text(header)
+                .markdownAdaptiveTableBadge()
+            content
+                .font(.system(size: 15, weight: .bold))
+            Divider()
+                .padding(.vertical, 2)
+        }
     }
 }
 
@@ -202,6 +290,7 @@ public struct MarkdownAdaptiveTableCellModifier: ViewModifier {
                 .foregroundColor(.primary)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
         .overlay(alignment: .bottom) {
             if !isLast {
                 Divider().opacity(0.3)

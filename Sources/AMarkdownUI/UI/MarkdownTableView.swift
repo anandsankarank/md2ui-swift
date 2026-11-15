@@ -159,37 +159,27 @@ struct MarkdownTableView: View {
     // MARK: - Compact Mobile Card Stack
     @ViewBuilder
     private var compactCardStackView: some View {
-        VStack(spacing: 12) {
-            ForEach(0..<rows.count, id: \.self) { rowIndex in
-                let row = rows[rowIndex]
-                VStack(alignment: .leading, spacing: 8) {
-                    // Category badge & Title (First Column)
-                    if let firstCol = row.first, let firstHeader = headers.first {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(firstHeader)
-                                .markdownAdaptiveTableBadge()
-                            MarkdownTextView(text: firstCol)
-                                .font(.system(size: 15, weight: .bold))
-                        }
-                        Divider().padding(.vertical, 2)
-                    }
-
-                    // Key-Value rows
-                    ForEach(1..<headers.count, id: \.self) { colIndex in
-                        let header = headers[colIndex]
-                        let val = colIndex < row.count ? row[colIndex] : AttributedString("—")
-                        MarkdownTextView(text: val)
-                            .markdownAdaptiveTableCell(header: String(header.characters), isLast: colIndex == headers.count - 1)
-                    }
-                }
-                .markdownAdaptiveTableCard()
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Table entry \(rowIndex + 1) of \(rows.count)")
-            }
+        ForEach(0..<rows.count, id: \.self) { rowIndex in
+            let row = rows[rowIndex]
+            cardContentView(row: row)
+                .markdownAdaptiveTableCard(index: rowIndex + 1, total: rows.count)
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Data table, \(rows.count) entries")
+        .markdownAdaptiveTableStack(entriesCount: rows.count)
+    }
+
+    @ViewBuilder
+    private func cardContentView(row: [AttributedString]) -> some View {
+        if let firstCol = row.first, let firstHeader = headers.first {
+            MarkdownTextView(text: firstCol)
+                .markdownAdaptiveTableTitle(header: firstHeader)
+        }
+
+        ForEach(1..<headers.count, id: \.self) { colIndex in
+            let header = headers[colIndex]
+            let val = colIndex < row.count ? row[colIndex] : AttributedString("—")
+            MarkdownTextView(text: val)
+                .markdownAdaptiveTableCell(header: String(header.characters), isLast: colIndex == headers.count - 1)
+        }
     }
 
     // MARK: - Wide Multi-Column Table View
@@ -198,15 +188,13 @@ struct MarkdownTableView: View {
         let totalRows = 1 + rows.count
         let totalColumns = headers.count
 
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
             rowView(texts: headers, isHeader: true, row: 0, totalRows: totalRows, totalColumns: totalColumns, weights: weights, minWidth: minWidth)
             ForEach(0..<rows.count, id: \.self) { row in
                 rowView(texts: rows[row], isHeader: false, row: row + 1, totalRows: totalRows, totalColumns: totalColumns, weights: weights, minWidth: minWidth)
             }
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Data table, \(headers.count) columns, \(rows.count) rows")
+        .markdownTable(columns: totalColumns, rows: rows.count)
     }
 
     @ViewBuilder
