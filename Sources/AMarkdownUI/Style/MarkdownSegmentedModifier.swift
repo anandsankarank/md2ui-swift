@@ -83,11 +83,13 @@ public struct MarkdownSegmentedPresentationView: View {
                 } label: {
                     Text(option)
                         .font((fontPalette.font(for: .subheadline) ?? .subheadline).weight(.medium))
-                        .lineLimit(nil)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                        .truncationMode(.tail)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.vertical, 7)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 32)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(isSelected ? colorPalette.color(for: .cardBackground) : Color.clear)
@@ -313,12 +315,12 @@ struct MarkdownSegmentedLayout: Layout {
             return [RowInfo(subviews: Array(subviews), rowHeight: max(32, height))]
         }
 
-        let idealSizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let idealSizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: nil)) }
         let totalSpacing = CGFloat(subviews.count - 1) * spacing
-        let totalWidth = idealSizes.map(\.width).reduce(0, +) + totalSpacing
+        let totalNaturalWidth = idealSizes.map(\.width).reduce(0, +) + totalSpacing
 
         // If all subviews fit on a single row, distribute across one row
-        if totalWidth <= containerWidth {
+        if totalNaturalWidth <= containerWidth {
             let shareWidth = max(0, (containerWidth - totalSpacing) / CGFloat(subviews.count))
             let maxHeight = subviews.map { $0.sizeThatFits(ProposedViewSize(width: shareWidth, height: nil)).height }.max() ?? 32
             return [RowInfo(subviews: Array(subviews), rowHeight: max(32, maxHeight))]
@@ -359,7 +361,13 @@ struct MarkdownSegmentedLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
-        let containerWidth = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+        let naturalWidth = subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: nil)).width }.reduce(0, +) + CGFloat(subviews.count - 1) * spacing
+        let containerWidth: CGFloat
+        if let proposedWidth = proposal.width, proposedWidth.isFinite, proposedWidth > 0 {
+            containerWidth = proposedWidth
+        } else {
+            containerWidth = naturalWidth
+        }
         let rows = computeRows(in: containerWidth, subviews: subviews)
         let totalHeight = rows.map(\.rowHeight).reduce(0, +) + CGFloat(max(0, rows.count - 1)) * verticalSpacing
         return CGSize(width: containerWidth, height: totalHeight)

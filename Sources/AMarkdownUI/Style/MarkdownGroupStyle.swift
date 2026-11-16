@@ -672,20 +672,13 @@ struct MarkdownGroupContentView<Content: View>: View {
     ) -> some View {
         switch layout {
         case .row:
-            // At large accessibility sizes a fixed-height row of several text elements has
-            // no room to wrap — reflow to a vertical stack instead of squeezing/clipping.
-            if effectiveTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: theme.spacing) {
-                    content()
-                        .environment(\.markdownLayoutContext, .vertical)
-                        .environment(\.markdownFillContainerWidth, true)
-                }
-            } else {
-                HStack(alignment: theme.verticalAlignment, spacing: theme.spacing) {
-                    content()
-                        .environment(\.markdownLayoutContext, .horizontal)
-                        .environment(\.markdownFillContainerWidth, false)
-                }
+            // Adaptive flex row: allows items to share a row when space permits,
+            // but wraps to multiple rows when container width is constrained or under Dynamic Type,
+            // matching Web's .mdui-row (flex-direction: row; flex-wrap: wrap).
+            AdaptiveFlexLayout(spacing: theme.spacing, thresholdRatio: 0.60, dynamicTypeSize: effectiveTypeSize) {
+                content()
+                    .environment(\.markdownLayoutContext, .horizontal)
+                    .environment(\.markdownFillContainerWidth, true)
             }
         case .flow:
             MarkdownFlowLayout(spacing: theme.spacing) {
