@@ -68,32 +68,30 @@ public struct MarkdownSegmentedPresentationView: View {
         }
     }
 
-    // A hand-rolled replacement for `.pickerStyle(.segmented)`: the native UISegmentedControl
-    // backing that style does not reliably scale its label font with Dynamic Type and has no
-    // way to wrap/grow once a segment's text no longer fits its fixed-width slot — both are
-    // platform limitations, not something a `.font()` modifier on the inner `Text` can fix.
-    // This reproduces the same pill-container-with-selected-segment look using plain `Text`
-    // and `Button`s, which scale and wrap normally.
+    // An adaptive replacement for `.pickerStyle(.segmented)`: supports Dynamic Type scaling,
+    // multi-line text wrapping within each segment, and automatically wraps segment items
+    // into multiple lines/rows when container width is constrained or Dynamic Type is large.
     @ViewBuilder
     private var segmentedPresentation: some View {
-        HStack(spacing: 2) {
+        MarkdownSegmentedLayout(spacing: 3, verticalSpacing: 3) {
             ForEach(configuration.options, id: \.self) { option in
                 let isSelected = configuration.selection.wrappedValue == option
                 Button {
-                    configuration.selection.wrappedValue = option
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        configuration.selection.wrappedValue = option
+                    }
                 } label: {
                     Text(option)
-                        .font((fontPalette.font(for: .footnote) ?? .footnote).weight(.medium))
-                        .lineLimit(option.contains(" ") || option.contains("-") ? 2 : 1)
-                        .minimumScaleFactor(0.5)
-                        .allowsTightening(true)
+                        .font((fontPalette.font(for: .subheadline) ?? .subheadline).weight(.medium))
+                        .lineLimit(nil)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 6)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(isSelected ? colorPalette.color(for: .cardBackground) : Color.clear)
+                                .shadow(color: isSelected ? Color.black.opacity(0.08) : Color.clear, radius: 2, y: 1)
                         )
                         .foregroundColor(isSelected ? colorPalette.color(for: .primary) : colorPalette.color(for: .secondary))
                 }
@@ -290,6 +288,107 @@ extension View {
     ) -> some View {
         self.environment(\.markdownSegmentedCustomRenderer) { config in
             AnyView(renderer(config))
+        }
+    }
+}
+
+// MARK: - Adaptive Multi-Row Segmented Layout
+
+/// A Layout that lays out segmented options horizontally with equal distribution when space permits,
+/// and automatically wraps options across multiple justified rows when container width is constrained
+/// or when Dynamic Type font scaling increases label sizes.
+struct MarkdownSegmentedLayout: Layout {
+    var spacing: CGFloat = 3
+    var verticalSpacing: CGFloat = 3
+
+    struct RowInfo {
+        var subviews: [LayoutSubviews.Element]
+        var rowHeight: CGFloat
+    }
+
+    private func computeRows(in containerWidth: CGFloat, subviews: Subviews) -> [RowInfo] {
+        guard !subviews.isEmpty else { return [] }
+        guard containerWidth.isFinite && containerWidth > 0 else {
+            let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 32
+            return [RowInfo(subviews: Array(subviews), rowHeight: max(32, height))]
+        }
+
+        let idealSizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let totalSpacing = CGFloat(subviews.count - 1) * spacing
+        let totalWidth = idealSizes.map(\.width).reduce(0, +) + totalSpacing
+
+        // If all subviews fit on a single row, distribute across one row
+        if totalWidth <= containerWidth {
+            let shareWidth = max(0, (containerWidth - totalSpacing) / CGFloat(subviews.count))
+            let maxHeight = subviews.map { $0.sizeThatFits(ProposedViewSize(width: shareWidth, height: nil)).height }.max() ?? 32
+            return [RowInfo(subviews: Array(subviews), rowHeight: max(32, maxHeight))]
+        }
+
+        // Otherwise, wrap into multiple justified rows
+        var rows: [RowInfo] = []
+        var currentRowSubviews: [LayoutSubviews.Element] = []
+        var currentRowWidth: CGFloat = 0
+
+        for (index, subview) in subviews.enumerated() {
+            let idealSize = idealSizes[index]
+            let itemSpacing = currentRowSubviews.isEmpty ? 0 : spacing
+
+            if !currentRowSubviews.isEmpty && (currentRowWidth + itemSpacing + idealSize.width > containerWidth) {
+                let count = currentRowSubviews.count
+                let shareWidth = max(0, (containerWidth - CGFloat(count - 1) * spacing) / CGFloat(count))
+                let rowHeight = currentRowSubviews.map { $0.sizeThatFits(ProposedViewSize(width: shareWidth, height: nil)).height }.max() ?? 32
+                rows.append(RowInfo(subviews: currentRowSubviews, rowHeight: max(32, rowHeight)))
+
+                currentRowSubviews = [subview]
+                currentRowWidth = idealSize.width
+            } else {
+                currentRowSubviews.append(subview)
+                currentRowWidth += itemSpacing + idealSize.width
+            }
+        }
+
+        if !currentRowSubviews.isEmpty {
+            let count = currentRowSubviews.count
+            let shareWidth = max(0, (containerWidth - CGFloat(count - 1) * spacing) / CGFloat(count))
+            let rowHeight = currentRowSubviews.map { $0.sizeThatFits(ProposedViewSize(width: shareWidth, height: nil)).height }.max() ?? 32
+            rows.append(RowInfo(subviews: currentRowSubviews, rowHeight: max(32, rowHeight)))
+        }
+
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let containerWidth = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+        let rows = computeRows(in: containerWidth, subviews: subviews)
+        let totalHeight = rows.map(\.rowHeight).reduce(0, +) + CGFloat(max(0, rows.count - 1)) * verticalSpacing
+        return CGSize(width: containerWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let containerWidth = bounds.width
+        let rows = computeRows(in: containerWidth, subviews: subviews)
+
+        var curY = bounds.minY
+
+        for row in rows {
+            let countInRow = row.subviews.count
+            let totalSpacing = CGFloat(countInRow - 1) * spacing
+            let itemWidth = max(0, (containerWidth - totalSpacing) / CGFloat(countInRow))
+
+            var curX = bounds.minX
+            for subview in row.subviews {
+                let itemSize = CGSize(width: itemWidth, height: row.rowHeight)
+                subview.place(
+                    at: CGPoint(x: curX, y: curY),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(itemSize)
+                )
+                curX += itemWidth + spacing
+            }
+
+            curY += row.rowHeight + verticalSpacing
         }
     }
 }
