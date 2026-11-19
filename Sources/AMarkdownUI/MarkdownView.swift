@@ -45,6 +45,7 @@ public struct MarkdownView: View {
             return false
         }
     }
+    @State private var lastParsedArraySignature: [String: MarkdownVariable]? = nil
     @State private var inputErrors: [String: String] = [:]
     @State private var lastInputInGroup: [String: String] = [:]
     @State private var textInputTypes: [String: TextConfig.ValueType] = [:]
@@ -122,8 +123,11 @@ public struct MarkdownView: View {
             .onChange(of: markdown) { newMarkdown in
                 parseAndSetup(markdownSource: newMarkdown)
             }
-            .onChange(of: arrayValuesSignature) { _ in
-                parseAndSetup(markdownSource: markdown)
+            .onChange(of: arrayValuesSignature) { newSig in
+                if newSig != lastParsedArraySignature {
+                    lastParsedArraySignature = newSig
+                    parseAndSetup(markdownSource: markdown)
+                }
             }
         .environment(\.markdownAction) { trigger in
             await handleActionTrigger(trigger)
@@ -286,6 +290,7 @@ public struct MarkdownView: View {
         if self.values != newValues {
             self.values = newValues
         }
+        self.lastParsedArraySignature = self.arrayValuesSignature
         self.lastInputInGroup = MarkdownFormValidator.computeLastInputInGroup(from: accumulator.UIBlocks)
         self.textInputTypes = MarkdownFormValidator.collectTextInputTypes(from: accumulator.UIBlocks)
         return accumulator.UIBlocks
