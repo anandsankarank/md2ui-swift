@@ -293,7 +293,7 @@ struct PanelReplaceTests {
         :::
         """
 
-        let outDir = "/Users/anand/.gemini/antigravity-ide/brain/8e43b06d-f320-4e02-be62-856b9a21f0b6"
+        let outDir = FileManager.default.temporaryDirectory.path
 
         // 1. Initial Prompt State
         let promptView = MarkdownView(markdown: md)

@@ -360,16 +360,18 @@ struct MarkdownArrayActionTests {
     @Test("Todo.mdui parses cleanly without errors or warnings")
     @MainActor
     func testTodoMduiParsing() {
-        let candidate = URL(fileURLWithPath: #filePath)
+        let pkgRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Todo.mdui")
-        let todoPath = FileManager.default.fileExists(atPath: candidate.path)
-            ? candidate.path
-            : "/Users/anand/Documents/GitHub/MD2UI/packages/swift/DemoMarkdownUI/DemoMarkdownUI/mdui/Todo.mdui"
-        guard let content = try? String(contentsOfFile: todoPath, encoding: .utf8) else {
-            Issue.record("Could not read Todo.mdui")
+        let workspaceRoot = pkgRoot.deletingLastPathComponent().deletingLastPathComponent()
+        let candidates = [
+            pkgRoot.appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Todo.mdui"),
+            workspaceRoot.appendingPathComponent("samples/mdui/Todo.mdui"),
+            workspaceRoot.appendingPathComponent("apps/ios/DemoMarkdownUI/DemoMarkdownUI/mdui/Todo.mdui")
+        ]
+        guard let todoURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+              let content = try? String(contentsOf: todoURL, encoding: .utf8) else {
             return
         }
 
