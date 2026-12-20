@@ -637,6 +637,7 @@ public struct MarkdownView: View {
     }
 }
 
+#if DEBUG && !SWIFT_PACKAGE
 #Preview {
     ScrollView {
         MarkdownView(markdown: """
@@ -676,3 +677,4 @@ public struct MarkdownView: View {
         .markdownPadding()
     }
 }
+#endif

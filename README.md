@@ -2,22 +2,21 @@
 
 A high-performance SwiftUI package and native runtime for **A-MDUI** ("Application Markdown UI", powering Server-Driven UI / SDMDUI architectures). Features a SAX-style streaming parser, reactive two-way state bindings, autonomous responsive layouts (`.amdui` / `.mdui`), and a fully composable, environment-based styling system.
 
-- **Formal Specification**: [RFC.md](RFC.md)
-- **Syntax & Authoring Reference**: [SYNTAX.md](SYNTAX.md)
+- **Formal Specification**: [RFC.md](https://github.com/anandsankarank/MD2UI/blob/main/spec/RFC.md)
+- **Syntax & Authoring Reference**: [Syntax.md](https://github.com/anandsankarank/MD2UI/blob/main/spec/Syntax.md)
 - **Internal Architecture & ADRs**: [ARCHITECTURE.md](ARCHITECTURE.md)
-- **Command-Line Tooling**: Use `md2ui` (`npx md2ui preview Document.amdui`) for interactive preview, AST linting, and export.
 
 ---
 
-## Installation
+## Installation (Public Beta `0.1.0-beta.1`)
 
-Add the package via **File → Add Package Dependencies** and enter the repository URL, or add it to your `Package.swift`:
+Add the package via **File → Add Package Dependencies** in Xcode and enter the repository URL, or add it to your `Package.swift`:
 
 ```swift
-.package(url: "<repository-url>", from: "<version>"),
+.package(url: "https://github.com/anandsankarank/md2ui-swift.git", exact: "0.1.0-beta.1"),
 ```
 
-Requires **Swift 6.3** or later.
+Requires **Swift 6.3** (iOS 16+ / macOS 13+).
 
 ---
 
