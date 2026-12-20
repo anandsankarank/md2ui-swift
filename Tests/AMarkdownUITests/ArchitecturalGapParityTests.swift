@@ -185,25 +185,30 @@ struct ArchitecturalGapParityTests {
         }
     }
 
-    @Test("Inline #hex style colors resolve via Color(hex:)")
+    @Test("Inline styles disallow raw #hex literals and resolve semantic/host-registered palettes")
     func testInlineHexStyleColors() {
-        let hexColor = Color(hex: "#38bdf8")
-        #expect(hexColor != nil)
+        // Host Swift code can still build colors via Color(hex:) to register in a palette.
+        let brandColor = Color(hex: "#38bdf8")
+        #expect(brandColor != nil)
 
-        let shortHex = Color(hex: "#f00")
-        #expect(shortHex != nil)
-
-        let paletteColor = MarkdownColorPalette.default.color(for: .color(for: "#38bdf8"))
-        #expect(paletteColor == hexColor)
-
-        let (blocks, _) = parseBlocks("{#38bdf8}Sky Blue Text{}")
-        guard let first = blocks.first, case .paragraph(let attr) = first else {
+        // Direct #hex in .mdui markup is disallowed (not parsed as a styled color token).
+        let (hexBlocks, _) = parseBlocks("{#38bdf8}Sky Blue Text{}")
+        guard let hexFirst = hexBlocks.first, case .paragraph(let hexAttr) = hexFirst else {
             Issue.record("Expected paragraph")
             return
         }
-        let resolved = attr.resolvedWithPalettes(fontPalette: .default, colorPalette: .default)
-        let hasForeground = resolved.runs.contains { $0.foregroundColor != nil }
-        #expect(hasForeground)
+        let hexResolved = hexAttr.resolvedWithPalettes(fontPalette: .default, colorPalette: .default)
+        #expect(!hexResolved.runs.contains { $0.foregroundColor != nil })
+
+        // Semantic/host-registered palette tokens resolve cleanly.
+        let customPalette = MarkdownColorPalette(["brand": brandColor!])
+        let (brandBlocks, _) = parseBlocks("{.title2, brand}Sky Blue Text{}")
+        guard let brandFirst = brandBlocks.first, case .paragraph(let brandAttr) = brandFirst else {
+            Issue.record("Expected paragraph")
+            return
+        }
+        let brandResolved = brandAttr.resolvedWithPalettes(fontPalette: .default, colorPalette: customPalette)
+        #expect(brandResolved.runs.contains { $0.foregroundColor == brandColor && $0.font != nil })
     }
 
     // MARK: - 5. Responsive Grid (columns:), Bare ::: chart, & Single-Section Accordion

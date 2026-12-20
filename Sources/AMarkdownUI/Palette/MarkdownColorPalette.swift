@@ -92,10 +92,7 @@ public struct MarkdownColorPalette: Sendable {
                 #endif
             case .codeText:
                 return .primary
-            case .custom(let token):
-                if token.hasPrefix("#"), let hexColor = Color(hex: token) {
-                    return hexColor
-                }
+            case .custom:
                 return .primary
             }
         }

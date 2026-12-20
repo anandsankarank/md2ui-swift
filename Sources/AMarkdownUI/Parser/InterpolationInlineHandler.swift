@@ -117,13 +117,16 @@ struct InterpolationInlineHandler: MarkdownInlineHandler {
         var color: MarkdownColorPalette.MarkdownColor? = nil
         for part in style.components(separatedBy: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if part.hasPrefix(".") {
-                font = MarkdownFontPalette.MarkdownFont.font(for: String(part.dropFirst()))
+                let fontToken = String(part.dropFirst()).trimmingCharacters(in: .whitespaces)
+                if CustomStyleInlineHandler.isSemanticStyleToken(fontToken) {
+                    font = MarkdownFontPalette.MarkdownFont.font(for: fontToken.lowercased())
+                }
             } else if part.lowercased().hasPrefix("color:") {
                 let cVal = String(part.dropFirst(6)).trimmingCharacters(in: .whitespaces)
-                if !cVal.isEmpty {
+                if CustomStyleInlineHandler.isSemanticStyleToken(cVal) {
                     color = MarkdownColorPalette.MarkdownColor.color(for: cVal)
                 }
-            } else if !part.isEmpty {
+            } else if CustomStyleInlineHandler.isSemanticStyleToken(part) {
                 color = MarkdownColorPalette.MarkdownColor.color(for: part)
             }
         }
