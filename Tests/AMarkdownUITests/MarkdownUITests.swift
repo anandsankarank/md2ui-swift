@@ -956,11 +956,17 @@ struct AdaptiveContainerLayoutTests {
 
     @Test func testShowcaseMduiAdaptiveWidth() {
         let testFileURL = URL(fileURLWithPath: #filePath)
-        let showcaseURL = testFileURL
+        let fixtureURL = testFileURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Showcase.mdui")
+        let monorepoURL = testFileURL
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Showcase.mdui")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("samples/mdui/Showcase.mdui")
+        let showcaseURL = FileManager.default.fileExists(atPath: fixtureURL.path) ? fixtureURL : monorepoURL
 
         guard let content = try? String(contentsOf: showcaseURL, encoding: .utf8) else {
             Issue.record("Could not read Showcase.mdui")

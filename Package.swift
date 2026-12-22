@@ -34,6 +34,7 @@ let package = Package(
         .testTarget(
             name: "AMarkdownUITests",
             dependencies: ["AMarkdownUI"],
+            exclude: ["Fixtures"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],

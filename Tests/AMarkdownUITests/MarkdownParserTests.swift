@@ -3218,14 +3218,25 @@ struct ComplexJsonObjectDataBindingTests {
 @Suite("AlbumSample Document Integration")
 @MainActor
 struct AlbumSampleDocumentTests {
+    private func sampleURL(_ filename: String) -> URL {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let fixtureURL = testFileURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(filename)")
+        if FileManager.default.fileExists(atPath: fixtureURL.path) {
+            return fixtureURL
+        }
+        return testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("samples/mdui/\(filename)")
+    }
 
     @Test func albumSampleMduiDocumentParsesCleanly() {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let sampleURL = testFileURL
-            .deletingLastPathComponent() // Tests/MarkdownUITests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // Workspace root
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/AlbumSample.mdui")
+        let sampleURL = self.sampleURL("AlbumSample.mdui")
 
         guard let content = try? String(contentsOf: sampleURL, encoding: .utf8) else {
             Issue.record("Could not read AlbumSample.mdui from \(sampleURL.path)")
@@ -3354,12 +3365,7 @@ struct AlbumSampleDocumentTests {
     }
 
     @Test func showcaseMduiParsesCleanly() {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let showcaseURL = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Showcase.mdui")
+        let showcaseURL = self.sampleURL("Showcase.mdui")
 
         guard let content = try? String(contentsOf: showcaseURL, encoding: .utf8) else {
             Issue.record("Could not read Showcase.mdui from \(showcaseURL.path)")
@@ -3378,12 +3384,7 @@ struct AlbumSampleDocumentTests {
     }
 
     @Test func dashboardMduiParsesCleanly() {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let dashboardURL = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Dashboard.mdui")
+        let dashboardURL = self.sampleURL("Dashboard.mdui")
 
         guard let content = try? String(contentsOf: dashboardURL, encoding: .utf8) else {
             Issue.record("Could not read Dashboard.mdui from \(dashboardURL.path)")
@@ -3409,12 +3410,7 @@ struct AlbumSampleDocumentTests {
     }
 
     @Test func checkoutMduiParsesCleanly() {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let checkoutURL = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Checkout.mdui")
+        let checkoutURL = self.sampleURL("Checkout.mdui")
 
         guard let content = try? String(contentsOf: checkoutURL, encoding: .utf8) else {
             Issue.record("Could not read Checkout.mdui from \(checkoutURL.path)")
@@ -3438,12 +3434,7 @@ struct AlbumSampleDocumentTests {
     }
 
     @Test func todoMduiParsesCleanly() {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let todoURL = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("DemoMarkdownUI/DemoMarkdownUI/mdui/Todo.mdui")
+        let todoURL = self.sampleURL("Todo.mdui")
 
         guard let content = try? String(contentsOf: todoURL, encoding: .utf8) else {
             Issue.record("Could not read Todo.mdui from \(todoURL.path)")

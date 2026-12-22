@@ -442,10 +442,8 @@ struct MarkdownGridLayoutTests {
         #endif
     }
 
-    // Per the "no manual layout knobs" architecture, markdown authors cannot override a
-    // grid's column count — grids always auto-compute columns from container width. These
-    // cases confirm `columns:`/`cols:`/`{columns:}`/a bare leading integer are no longer
-    // recognized as a special grid attribute (none of them populate attributes["columns"]).
+    // Explicit `cols:`/`columns:` attributes are parsed onto group.attributes["columns"],
+    // while bare leading integers (`::: grid 4`) remain unrecognized.
     @Test func testGridColumnsAttributeNoLongerRecognized() {
         func parseBlocks(_ md: String) -> [ParsedBlockType] {
             let parser = MarkdownSAXParser(markdown: md)
@@ -468,7 +466,7 @@ struct MarkdownGridLayoutTests {
             return
         }
         #expect(g2.style == .grid)
-        #expect(g2.attributes["columns"] == nil)
+        #expect(g2.attributes["columns"] == "3")
 
         let md3 = """
         ::: grid 4
