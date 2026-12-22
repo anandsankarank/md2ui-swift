@@ -95,7 +95,23 @@ enum MarkdownFormValidator {
             switch block {
             case .input(let input, _):
                 switch input.typeOf {
-                case .text:          result[input.id] = .string("")
+                case .text(let c):
+                    if let rawDef = input.attributes["default"], !rawDef.isEmpty {
+                        let defStr: String
+                        if (rawDef.hasPrefix("\"") && rawDef.hasSuffix("\"") && rawDef.count >= 2) ||
+                           (rawDef.hasPrefix("'") && rawDef.hasSuffix("'") && rawDef.count >= 2) {
+                            defStr = String(rawDef.dropFirst().dropLast())
+                        } else {
+                            defStr = rawDef
+                        }
+                        if (c.valueType == .number || c.valueType == .decimal), let num = Double(defStr) {
+                            result[input.id] = .number(num)
+                        } else {
+                            result[input.id] = .string(defStr)
+                        }
+                    } else {
+                        result[input.id] = .string("")
+                    }
                 case .slider(let c): result[input.id] = .number(c.defaultValue ?? c.min)
                 case .toggle(let c): result[input.id] = .bool(c.defaultValue ?? false)
                 case .datePicker:    result[input.id] = .date(Date())
@@ -105,7 +121,7 @@ enum MarkdownFormValidator {
                 case .progress(let c):
                     result[input.id] = .number(c.value)
                 case .searchablePicker:
-                    result[input.id] = .string("")
+                    result[input.id] = .string(input.attributes["default"] ?? "")
                 default: break
                 }
             case .group(_, let children):

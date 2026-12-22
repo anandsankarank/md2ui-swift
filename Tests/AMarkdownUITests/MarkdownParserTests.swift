@@ -2718,7 +2718,7 @@ struct DataVariableArrayBindingTests {
         """
         let events = saxEvents(for: md)
         let conditionals = events.compactMap { (event: SAXEventRecorder.Event) -> String? in
-            if case .startElement(.conditional(_, let expr)) = event { return expr }
+            if case .startElement(.conditional(_, let expr, _)) = event { return expr }
             return nil
         }
         #expect(conditionals.count == 1)
@@ -2728,11 +2728,11 @@ struct DataVariableArrayBindingTests {
         #expect(parsedExpr == .inSet(field: "albumFilter", values: ["filterJohn", "filterJane"]))
 
         // Evaluates true when John is selected
-        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array(["filterJohn"])]) == true)
+        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([.string("filterJohn")])]) == true)
         // Evaluates true when Jane is selected
-        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array(["filterJane"])]) == true)
+        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([.string("filterJane")])]) == true)
         // Evaluates false when Alex is selected
-        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array(["filterAlex"])]) == false)
+        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([.string("filterAlex")])]) == false)
         // Evaluates false when nothing is selected
         #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([])]) == false)
     }
@@ -2749,7 +2749,7 @@ struct DataVariableArrayBindingTests {
         """
         let events = saxEvents(for: md)
         let conditionals = events.compactMap { (event: SAXEventRecorder.Event) -> String? in
-            if case .startElement(.conditional(_, let expr)) = event { return expr }
+            if case .startElement(.conditional(_, let expr, _)) = event { return expr }
             return nil
         }
         #expect(conditionals.count == 1)
@@ -2757,8 +2757,8 @@ struct DataVariableArrayBindingTests {
 
         let parsedExpr = MarkdownRuleExprParser.parse(conditionals[0])
         #expect(parsedExpr == .inSet(field: "albumFilter", values: ["filterJohn"]))
-        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array(["filterJohn"])]) == true)
-        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array(["filterJane"])]) == false)
+        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([.string("filterJohn")])]) == true)
+        #expect(parsedExpr?.evaluate(state: ["albumFilter": .array([.string("filterJane")])]) == false)
     }
 
     @Test func jsonArrayFieldFormattedAsListInTemplate() {
@@ -3293,7 +3293,7 @@ struct AlbumSampleDocumentTests {
 
         // Check that conditional elements are generated with bracketed array syntax
         let conditionals = events.compactMap { (e: SAXEventRecorder.Event) -> String? in
-            if case .startElement(.conditional(_, let expr)) = e { return expr }
+            if case .startElement(.conditional(_, let expr, _)) = e { return expr }
             return nil
         }
         #expect(conditionals.contains("albumFilter=[filterJohn,filterJane]"))

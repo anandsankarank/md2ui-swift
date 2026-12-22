@@ -42,7 +42,7 @@ struct MarkdownAccordionView: View {
 
     func handleIsOpenChange(handler: (@MainActor (MarkdownTelemetricEvent) -> Void)? = nil) {
         let activeHandler = handler ?? telemetricHandler
-        activeHandler?(.accordionToggled(id: id, itemId: item.id, isExpanded: !isOpen))
+        activeHandler?(.accordionToggled(id: id, itemId: item.id, isExpanded: isOpen))
         if isOpen {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 isExpandedFocused = true

@@ -420,8 +420,29 @@ public struct MarkdownView: View {
         }
         if case .submit(_, let variables) = trigger {
             var errors = validate(variables: variables, values: values)
+            // RFC §7.2: Exclude inputs in inactive conditional branches from built-in email/phone type validation
+            let validationBlocks: [ParsedBlockType]
+            if !self.blocks.isEmpty {
+                validationBlocks = self.blocks
+            } else {
+                let parser = MarkdownSAXParser(markdown: markdown)
+                let acc = MarkdownUIAccumulator()
+                parser.delegate = acc
+                parser.parse()
+                validationBlocks = acc.UIBlocks
+            }
+            let allInputs = MarkdownFormValidator.collectInputs(from: validationBlocks)
+            let activeInputs = MarkdownFormValidator.collectActiveInputs(from: validationBlocks, values: values)
+            let activeIds = Set(activeInputs.flatMap { [$0.id, $0.inputId] })
+            let inactiveIds = Set(allInputs.flatMap { [$0.id, $0.inputId] }).subtracting(activeIds)
+            var activeTextInputTypes = textInputTypes.filter { !inactiveIds.contains($0.key) }
+            for inp in activeInputs {
+                if case .text(let cfg) = inp.typeOf {
+                    activeTextInputTypes[inp.id] = cfg.valueType
+                }
+            }
             let typeErrors = validateTypes(variables: variables, values: values,
-                                           textInputTypes: textInputTypes, existingErrors: errors)
+                                           textInputTypes: activeTextInputTypes, existingErrors: errors)
             errors.merge(typeErrors) { existing, _ in existing }
             if !errors.isEmpty {
                 inputErrors = errors

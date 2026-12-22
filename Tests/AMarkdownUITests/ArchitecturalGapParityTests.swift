@@ -316,7 +316,7 @@ struct ArchitecturalGapParityTests {
         #expect(ids.contains("quotePhone"))
 
         let defaults = MarkdownFormValidator.initializeStandardInputs(from: blocks)
-        #expect(defaults["accordionEmail"] == .string(""))
+        #expect(defaults["accordionEmail"] == .string("nested@example.com"))
 
         let errors = MarkdownFormValidator.validate(
             variables: [],
@@ -506,5 +506,17 @@ struct ArchitecturalGapParityTests {
             )
             #expect(Set(errorsVisible.keys) == expectedVisible)
         }
+    }
+
+    @Test("Standard input initialization honors default values for text and number inputs")
+    func testTextAndNumberInputDefaultsInitialized() {
+        let md = """
+        ??? name text default:"Alice"
+        ??? qty number default:5
+        """
+        let (blocks, _) = parseBlocks(md)
+        let seeded = MarkdownFormValidator.initializeStandardInputs(from: blocks)
+        #expect(seeded["name"] == .string("Alice"))
+        #expect(seeded["qty"] == .number(5))
     }
 }
